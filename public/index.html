@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#070b18" />
+  <title>合唱點亮愛心｜長老收音頁 — 和平實小冬至慶典</title>
+  <link rel="stylesheet" href="./shared.css" />
+  <style>
+    body {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px 14px 28px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .title-group .kicker {
+      font-size: 0.78rem;
+      letter-spacing: 0.1em;
+      color: var(--gold);
+      font-weight: 600;
+    }
+
+    .title-group h1 {
+      margin: 2px 0 0;
+      font-size: 1.45rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+    }
+
+    .status-pills {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .progress-pill {
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      background: rgba(252, 211, 77, 0.14);
+      border: 1px solid rgba(252, 211, 77, 0.35);
+      color: var(--gold);
+      white-space: nowrap;
+    }
+    .progress-pill.complete {
+      background: rgba(252, 211, 77, 0.28);
+      box-shadow: 0 0 18px rgba(252, 211, 77, 0.4);
+    }
+
+    .notice {
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .notice.warn {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(248, 113, 113, 0.45);
+      color: #fecaca;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 18px;
+      padding: 16px;
+      backdrop-filter: blur(10px);
+    }
+
+    .section-label {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin: 0 0 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .family-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .family-btn {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 14px 10px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-main);
+      transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .family-btn:active {
+      transform: scale(0.97);
+    }
+
+    .family-btn .emblem-wrap {
+      width: 56px;
+      height: 74px;
+      display: grid;
+      place-items: center;
+      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+      transition: transform 0.2s ease, filter 0.2s ease;
+    }
+    .family-btn.selected .emblem-wrap {
+      transform: scale(1.06);
+      filter: drop-shadow(0 0 12px var(--fam-glow));
+    }
+    .family-btn .emblem-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .family-badge-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .family-badge-wrap img {
+      width: 22px;
+      height: 29px;
+      object-fit: contain;
+      display: block;
+    }
+
+    .family-btn .fam-name {
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .family-btn .fam-tag {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .family-btn.selected {
+      border-color: var(--fam-color);
+      background: rgba(255, 255, 255, 0.1);
+      box-shadow: 0 0 20px var(--fam-glow);
+    }
+
+    .family-btn .lit-chip {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(252, 211, 77, 0.22);
+      color: var(--gold);
+      border: 1px solid rgba(252, 211, 77, 0.45);
+      display: none;
+    }
+    .family-btn.is-lit .lit-chip {
+      display: inline-block;
+    }
+
+    /* Mic / Heart Stage */
+    .mic-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      text-align: center;
+    }
+
+    .heart-box {
+      position: relative;
+      width: 170px;
+      height: 162px;
+      display: grid;
+      place-items: center;
+      margin: 4px 0;
+    }
+
+    .heart-aura {
+      position: absolute;
+      inset: 8px;
+      border-radius: 50%;
+      background: radial-gradient(circle, var(--fam-glow, rgba(252,211,77,0.4)) 0%, transparent 72%);
+      opacity: 0.2;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .heart-box.charging .heart-aura {
+      opacity: 0.6;
+      transform: scale(1.08);
+    }
+
+    .heart-box.lit .heart-aura {
+      opacity: 1;
+      transform: scale(1.22);
+    }
+
+    .heart-box svg {
+      width: 156px;
+      height: 156px;
+      position: relative;
+      z-index: 2;
+      filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.45));
+      transition: filter 0.35s ease;
+    }
+
+    .heart-box.lit svg {
+      animation: heartbeat 1.8s ease-in-out infinite;
+      filter: drop-shadow(0 0 24px var(--fam-glow, rgba(252,211,77,0.8)));
+    }
+
+    .heart-pct {
+      position: absolute;
+      z-index: 3;
+      font-size: 1.35rem;
+      font-weight: 800;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+      pointer-events: none;
+    }
+
+    .status-text {
+      font-size: 1rem;
+      font-weight: 700;
+      min-height: 1.6em;
+    }
+
+    .status-sub {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-top: -8px;
+    }
+
+    .mic-btn {
+      width: 100%;
+      padding: 15px 20px;
+      border-radius: 14px;
+      border: none;
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: #0b1120;
+      background: linear-gradient(135deg, #fde68a 0%, #f59e0b 100%);
+      box-shadow: 0 8px 24px rgba(245, 158, 11, 0.35);
+      transition: transform 0.15s ease, filter 0.2s ease;
+    }
+    .mic-btn:active {
+      transform: scale(0.98);
+    }
+    .mic-btn.active {
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--text-main);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      box-shadow: none;
+    }
+
+    /* Volume Meter */
+    .meter-wrap {
+      width: 100%;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .meter-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .meter-track {
+      position: relative;
+      height: 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #38bdf8, #34d399, #fcd34d);
+      transition: width 60ms linear;
+    }
+
+    .meter-threshold {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: #ffffff;
+      box-shadow: 0 0 8px #ffffff;
+      transform: translateX(-50%);
+    }
+
+    .error-msg {
+      color: #fca5a5;
+      font-size: 0.86rem;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      padding: 10px 12px;
+      border-radius: 10px;
+      width: 100%;
+      display: none;
+    }
+
+    details.tuning {
+      width: 100%;
+      text-align: left;
+      border-top: 1px solid var(--border-soft);
+      padding-top: 10px;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    details.tuning summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: #cbd5e1;
+      user-select: none;
+    }
+
+    .tuning-body {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tuning-body input[type="range"] {
+      width: 100%;
+      accent-color: var(--gold);
+    }
+
+    .footer-links {
+      margin-top: 6px;
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+    .footer-links a {
+      text-decoration: none;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.45);
+      padding-bottom: 2px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div class="title-group">
+        <div class="kicker">和平實小冬至慶典閉幕</div>
+        <h1>合唱點亮愛心</h1>
+      </div>
+      <div class="status-pills">
+        <div id="hallProgress" class="progress-pill">全場 0 / 4</div>
+        <div class="badge"><span id="connDot" class="dot"></span><span id="connText">連線中</span></div>
+      </div>
+    </header>
+
+    <div id="httpsWarn" class="notice warn hidden">
+      <span>⚠️</span>
+      <span>偵測到非 HTTPS 連線，手機瀏覽器可能會封鎖麥克風。彩排請使用 <strong>HTTPS</strong> 網址開啟。</span>
+    </div>
+
+    <div class="notice">
+      <span>🔒</span>
+      <span>聲音只在手機本機即時分析，不錄音、不傳送音訊；達標時僅傳送家族亮心狀態。</span>
+    </div>
+
+    <!-- Step 1: Select Family -->
+    <section class="card">
+      <div class="section-label">
+        <span>步驟 1｜選擇您的家族</span>
+        <span id="selectedHint">尚未選擇</span>
+      </div>
+      <div id="familyGrid" class="family-grid"></div>
+    </section>
+
+    <!-- Step 2: Mic & Heart -->
+    <section id="micCard" class="card hidden">
+      <div class="section-label">
+        <span>步驟 2｜開啟麥克風・孩子合唱點亮</span>
+        <span id="familyBadgeName"></span>
+      </div>
+
+      <div class="mic-stage">
+        <div id="heartBox" class="heart-box">
+          <div class="heart-aura"></div>
+          <svg viewBox="0 0 200 196" aria-hidden="true">
+            <defs>
+              <linearGradient id="heartFillGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop id="gradStopTop" offset="0%" stop-color="#fde68a" />
+                <stop id="gradStopBot" offset="100%" stop-color="#f59e0b" />
+              </linearGradient>
+              <clipPath id="heartFillClip">
+                <rect id="heartClipRect" x="0" y="196" width="200" height="0" />
+              </clipPath>
+            </defs>
+            <!-- Dim base -->
+            <path id="heartBasePath" fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.32)" stroke-width="5" />
+            <!-- Rising luminous fill -->
+            <path id="heartLitPath" fill="url(#heartFillGrad)" clip-path="url(#heartFillClip)" />
+            <!-- Highlight sheen -->
+            <path id="heartStrokePath" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="3" />
+          </svg>
+          <div id="heartPct" class="heart-pct">0%</div>
+        </div>
+
+        <div id="statusText" class="status-text">請點擊下方按鈕開啟麥克風</div>
+        <div id="statusSub" class="status-sub">孩子以平常音量一起清唱幾秒，愛心就會亮起</div>
+
+        <button id="micToggleBtn" class="mic-btn" type="button">🎤 開啟手機麥克風</button>
+
+        <div id="errorMsg" class="error-msg"></div>
+
+        <div class="meter-wrap">
+          <div class="meter-header">
+            <span>本機即時音量（不傳送音訊）</span>
+            <span id="dbReadout">-- dB｜門檻 -32 dB</span>
+          </div>
+          <div class="meter-track">
+            <div id="meterFill" class="meter-fill"></div>
+            <div id="meterThreshold" class="meter-threshold" style="left: 51%;"></div>
+          </div>
+        </div>
+
+        <details class="tuning">
+          <summary>⚙️ 彩排收音微調（選填）</summary>
+          <div class="tuning-body">
+            <div id="hostConfigInfo">全場設定：門檻 -32 dB｜持續 3.5 秒</div>
+            <label for="localOffsetSlider">
+              本支手機靈敏度微調：<strong id="localOffsetVal">0 dB</strong>
+              <span style="font-size:0.75rem;display:block;color:#94a3b8;">（若此手機較難觸發可往右調高靈敏度；若背景太吵可往左降低）</span>
+            </label>
+            <input id="localOffsetSlider" type="range" min="-10" max="10" step="1" value="0" />
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <footer class="footer-links">
+      <a href="./stage.html">🖥️ 全螢幕投影頁</a>
+      <a href="./host.html">🎛️ 主持人控台</a>
+    </footer>
+  </div>
+
+  <script src="./shared.js"></script>
+  <script src="./elder.js"></script>
+</body>
+</html>

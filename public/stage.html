@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>合唱點亮愛心｜全螢幕投影 — 和平實小冬至慶典</title>
+  <link rel="stylesheet" href="./shared.css" />
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(ellipse at 50% 20%, #1b254b 0%, #090e1f 62%, #050811 100%);
+      user-select: none;
+    }
+
+    #skyCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .solstice-glow {
+      position: fixed;
+      inset: -10%;
+      background: radial-gradient(circle at 50% 50%, rgba(252, 211, 77, 0.24) 0%, rgba(245, 158, 11, 0.08) 38%, transparent 70%);
+      opacity: 0;
+      transition: opacity 1.4s ease;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    body.all-lit .solstice-glow {
+      opacity: 1;
+    }
+
+    .stage-shell {
+      position: relative;
+      z-index: 2;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: clamp(20px, 4vh, 44px) clamp(20px, 4vw, 64px);
+    }
+
+    /* Header */
+    .stage-header {
+      text-align: center;
+    }
+
+    .stage-kicker {
+      font-size: clamp(0.95rem, 1.8vw, 1.45rem);
+      letter-spacing: 0.28em;
+      color: var(--gold);
+      font-weight: 600;
+      opacity: 0.92;
+      margin-bottom: 6px;
+    }
+
+    .stage-title {
+      margin: 0;
+      font-size: clamp(2rem, 4.4vw, 3.8rem);
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      background: linear-gradient(180deg, #ffffff 0%, #fde68a 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 24px rgba(252, 211, 77, 0.25));
+    }
+
+    /* Hearts Row */
+    .hearts-grid {
+      width: 100%;
+      max-width: 1360px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: clamp(16px, 2.8vw, 40px);
+      align-items: center;
+    }
+
+    @media (max-width: 780px) {
+      .hearts-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+    }
+
+    .heart-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: clamp(10px, 1.6vh, 18px);
+      padding: clamp(14px, 2.4vh, 28px) 12px;
+      border-radius: 28px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+                  border-color 0.6s ease,
+                  background 0.6s ease,
+                  box-shadow 0.8s ease;
+    }
+
+    .heart-card.lit {
+      background: rgba(255, 255, 255, 0.07);
+      border-color: var(--fam-color);
+      box-shadow: 0 0 42px -6px var(--fam-glow), inset 0 0 28px -12px var(--fam-glow);
+      transform: translateY(-8px) scale(1.03);
+    }
+
+    .fam-banner-wrap {
+      width: clamp(66px, 8.2vw, 114px);
+      aspect-ratio: 770 / 1024;
+      display: grid;
+      place-items: center;
+      opacity: 0.62;
+      filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+      transition: opacity 0.6s ease, transform 0.6s ease, filter 0.6s ease;
+    }
+
+    .heart-card.lit .fam-banner-wrap {
+      opacity: 1;
+      transform: translateY(-2px) scale(1.06);
+      filter: drop-shadow(0 0 18px var(--fam-glow));
+    }
+
+    .fam-banner {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .heart-visual {
+      position: relative;
+      width: clamp(104px, 14vw, 196px);
+      aspect-ratio: 1 / 0.96;
+      display: grid;
+      place-items: center;
+    }
+
+    .heart-halo {
+      position: absolute;
+      inset: -16%;
+      border-radius: 50%;
+      background: radial-gradient(circle, var(--fam-glow) 0%, transparent 68%);
+      opacity: 0.08;
+      transform: scale(0.75);
+      transition: opacity 0.8s ease, transform 0.8s ease;
+    }
+
+    .heart-card.lit .heart-halo {
+      opacity: 0.95;
+      transform: scale(1.18);
+    }
+
+    .heart-ring {
+      position: absolute;
+      inset: 6%;
+      border-radius: 50%;
+      border: 2px solid var(--fam-color);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .heart-card.lit .heart-ring {
+      animation: pulseRing 2.6s ease-out infinite;
+    }
+
+    .heart-svg {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      z-index: 2;
+      transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.7s ease;
+    }
+
+    .heart-fill-layer {
+      opacity: 0.06;
+      transition: opacity 0.75s ease;
+    }
+
+    .heart-outline-layer {
+      stroke: rgba(255, 255, 255, 0.25);
+      transition: stroke 0.6s ease;
+    }
+
+    .heart-card.lit .heart-fill-layer {
+      opacity: 1;
+    }
+
+    .heart-card.lit .heart-outline-layer {
+      stroke: var(--fam-light);
+    }
+
+    .heart-card.lit .heart-svg {
+      animation: heartbeat 2.2s ease-in-out infinite;
+      filter: drop-shadow(0 0 28px var(--fam-glow));
+    }
+
+    .heart-emblem {
+      position: absolute;
+      z-index: 3;
+      width: 34%;
+      height: 34%;
+      color: rgba(255, 255, 255, 0.45);
+      opacity: 0.45;
+      transition: opacity 0.6s ease, transform 0.6s ease, filter 0.6s ease;
+      transform: translateY(-4%);
+    }
+
+    .heart-card.lit .heart-emblem {
+      color: #ffffff;
+      opacity: 1;
+      transform: translateY(-4%) scale(1.08);
+      filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.55));
+    }
+
+    .fam-title {
+      font-size: clamp(1.35rem, 2.4vw, 2.1rem);
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: rgba(255, 255, 255, 0.72);
+      transition: color 0.5s ease, text-shadow 0.5s ease;
+    }
+
+    .heart-card.lit .fam-title {
+      color: #ffffff;
+      text-shadow: 0 0 18px var(--fam-glow);
+    }
+
+    .fam-state {
+      font-size: clamp(0.82rem, 1.25vw, 1.05rem);
+      font-weight: 600;
+      color: var(--text-muted);
+      padding: 4px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: all 0.5s ease;
+    }
+
+    .heart-card.lit .fam-state {
+      color: #0b1120;
+      background: var(--fam-light);
+      border-color: transparent;
+      box-shadow: 0 0 16px var(--fam-glow);
+    }
+
+    /* Footer Progress */
+    .stage-footer {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+    }
+
+    .climax-banner {
+      font-size: clamp(1.1rem, 2.2vw, 1.9rem);
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: #fef3c7;
+      text-shadow: 0 0 24px rgba(252, 211, 77, 0.85);
+      opacity: 0;
+      transform: translateY(10px) scale(0.96);
+      transition: opacity 0.8s ease, transform 0.8s ease;
+      min-height: 1.5em;
+    }
+
+    body.all-lit .climax-banner {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .progress-bar-box {
+      display: flex;
+      align-items: center;
+      gap: clamp(14px, 2.2vw, 28px);
+      padding: 12px 28px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .progress-label {
+      font-size: clamp(0.9rem, 1.4vw, 1.2rem);
+      color: var(--text-muted);
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+
+    .progress-count {
+      font-size: clamp(1.8rem, 3.2vw, 2.8rem);
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+      text-shadow: 0 0 20px rgba(252, 211, 77, 0.45);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .orbs {
+      display: flex;
+      gap: 10px;
+    }
+
+    .orb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+      transition: all 0.5s ease;
+    }
+
+    .orb.lit {
+      background: var(--orb-color);
+      border-color: #ffffff;
+      box-shadow: 0 0 14px var(--orb-color);
+      transform: scale(1.2);
+    }
+
+    /* Floating Controls */
+    .stage-controls {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 10;
+      display: flex;
+      gap: 8px;
+      opacity: 0.9;
+      transition: opacity 0.4s ease;
+    }
+
+    .stage-controls.idle {
+      opacity: 0.14;
+    }
+    .stage-controls:hover {
+      opacity: 1;
+    }
+
+    .ctrl-btn {
+      padding: 8px 13px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(15, 23, 42, 0.8);
+      color: #e2e8f0;
+      font-size: 0.84rem;
+      font-weight: 600;
+      text-decoration: none;
+      backdrop-filter: blur(8px);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ctrl-btn:hover {
+      background: rgba(30, 41, 59, 0.95);
+      border-color: rgba(255, 255, 255, 0.35);
+    }
+
+    /* QR Modal */
+    .qr-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(5, 8, 17, 0.82);
+      backdrop-filter: blur(10px);
+      display: none;
+      place-items: center;
+      padding: 20px;
+    }
+    .qr-modal.open {
+      display: grid;
+    }
+    .qr-dialog {
+      background: #0f172a;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 24px;
+      padding: 28px 32px;
+      text-align: center;
+      max-width: 420px;
+      width: 100%;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    }
+    .qr-dialog h2 {
+      margin: 0 0 6px;
+      font-size: 1.4rem;
+      color: var(--gold);
+    }
+    .qr-dialog p {
+      margin: 0 0 18px;
+      font-size: 0.92rem;
+      color: var(--text-muted);
+    }
+    .qr-frame {
+      background: #ffffff;
+      padding: 14px;
+      border-radius: 16px;
+      width: 240px;
+      height: 240px;
+      margin: 0 auto 14px;
+    }
+    .qr-frame svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .qr-url {
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      word-break: break-all;
+      margin-bottom: 16px;
+    }
+    .qr-close {
+      padding: 10px 26px;
+      border-radius: 10px;
+      border: none;
+      background: var(--gold);
+      color: #0b1120;
+      font-weight: 800;
+      font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="skyCanvas"></canvas>
+  <div class="solstice-glow"></div>
+
+  <main class="stage-shell">
+    <header class="stage-header">
+      <div class="stage-kicker">和平實小冬至慶典閉幕</div>
+      <h1 class="stage-title">合唱點亮愛心</h1>
+    </header>
+
+    <section id="heartsGrid" class="hearts-grid" aria-label="四大家族愛心狀態"></section>
+
+    <footer class="stage-footer">
+      <div id="climaxBanner" class="climax-banner">✨ 四大家族同心點亮冬至之光 ✨</div>
+      <div class="progress-bar-box">
+        <span class="progress-label">全場進度</span>
+        <span id="progressCount" class="progress-count">0 / 4</span>
+        <div id="orbs" class="orbs"></div>
+      </div>
+    </footer>
+  </main>
+
+  <div id="stageControls" class="stage-controls">
+    <button id="qrBtn" class="ctrl-btn" type="button">📱 QR Code</button>
+    <button id="soundBtn" class="ctrl-btn" type="button">🔇 音效：關</button>
+    <button id="fsBtn" class="ctrl-btn" type="button">⛶ 全螢幕</button>
+    <a class="ctrl-btn" href="./host.html" target="_blank" rel="noopener">🎛️ 主持人控台</a>
+  </div>
+
+  <div id="qrModal" class="qr-modal" role="dialog" aria-modal="true" aria-label="長老統一掃描 QR Code">
+    <div class="qr-dialog">
+      <h2>四大家族長老統一掃碼</h2>
+      <p>掃描後選擇家族並開啟手機麥克風</p>
+      <div id="qrFrame" class="qr-frame"></div>
+      <div id="qrUrlText" class="qr-url"></div>
+      <button id="qrCloseBtn" class="qr-close" type="button">關閉</button>
+    </div>
+  </div>
+
+  <script src="./qrcode.js"></script>
+  <script src="./shared.js"></script>
+  <script src="./stage.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "winter-solstice-hearts",
+  "version": "1.0.0",
+  "description": "和平實小冬至慶典閉幕「合唱點亮愛心」即時互動網頁原型",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "start:bun": "bun server.js",
+    "start:https": "node server.js --https",
+    "start:bun:https": "bun server.js --https",
+    "gen-cert": "bash scripts/gen-cert.sh"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

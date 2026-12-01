@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>合唱點亮愛心｜主持人控台 — 和平實小冬至慶典</title>
+  <link rel="stylesheet" href="./shared.css" />
+  <style>
+    body {
+      padding: 20px 16px 40px;
+    }
+
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      padding: 18px 20px;
+      border-radius: 20px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+    }
+
+    .header h1 {
+      margin: 2px 0 0;
+      font-size: 1.5rem;
+      font-weight: 800;
+    }
+
+    .header .kicker {
+      font-size: 0.8rem;
+      color: var(--gold);
+      letter-spacing: 0.1em;
+      font-weight: 600;
+    }
+
+    .header-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .big-progress {
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(252, 211, 77, 0.15);
+      border: 1px solid rgba(252, 211, 77, 0.4);
+      color: var(--gold);
+      font-size: 1.15rem;
+      font-weight: 900;
+    }
+
+    .nav-btn {
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border-soft);
+      background: rgba(255, 255, 255, 0.06);
+      font-size: 0.88rem;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .nav-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .panel {
+      padding: 18px 20px;
+      border-radius: 20px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+    }
+
+    .panel-title {
+      margin: 0 0 14px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .panel-title small {
+      font-weight: 500;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+    }
+
+    .family-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+    }
+
+    .fam-card {
+      padding: 16px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1.5px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .fam-card.lit {
+      border-color: var(--fam-color);
+      box-shadow: 0 0 26px -8px var(--fam-glow);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .fam-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .fam-name-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 1.12rem;
+      font-weight: 800;
+    }
+
+    .fam-icon {
+      width: 30px;
+      height: 40px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .fam-icon img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .fam-pill {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-muted);
+    }
+    .fam-card.lit .fam-pill {
+      background: rgba(252, 211, 77, 0.22);
+      color: var(--gold);
+    }
+
+    .fam-meta {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      min-height: 2.6em;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .action-btn {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: none;
+      font-size: 0.94rem;
+      font-weight: 800;
+      transition: transform 0.12s ease, opacity 0.2s ease;
+    }
+    .action-btn:active {
+      transform: scale(0.98);
+    }
+    .action-btn.light-btn {
+      background: var(--fam-color);
+      color: #0b1120;
+    }
+    .action-btn.unlight-btn {
+      background: rgba(255, 255, 255, 0.1);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .global-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .btn-gold {
+      flex: 1;
+      min-width: 180px;
+      padding: 13px 18px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(135deg, #fde68a, #f59e0b);
+      color: #0b1120;
+      font-size: 0.98rem;
+      font-weight: 800;
+    }
+
+    .btn-danger {
+      flex: 1;
+      min-width: 180px;
+      padding: 13px 18px;
+      border-radius: 12px;
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      background: rgba(239, 68, 68, 0.16);
+      color: #fecaca;
+      font-size: 0.98rem;
+      font-weight: 800;
+    }
+    .btn-danger.armed {
+      background: #dc2626;
+      color: #ffffff;
+      border-color: #f87171;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 760px) {
+      .two-col {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .preset-btn {
+      padding: 7px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-soft);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e2e8f0;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    .preset-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .slider-row label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.88rem;
+      margin-bottom: 4px;
+    }
+
+    .slider-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--gold);
+    }
+
+    .hint-text {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+
+    .qr-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      text-align: center;
+    }
+
+    .qr-svg-wrap {
+      width: 196px;
+      height: 196px;
+      background: #ffffff;
+      padding: 12px;
+      border-radius: 14px;
+    }
+    .qr-svg-wrap svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .qr-url {
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      word-break: break-all;
+    }
+
+    .qr-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="header">
+      <div>
+        <div class="kicker">和平實小冬至慶典閉幕</div>
+        <h1>🎛️ 主持人控台</h1>
+      </div>
+      <div class="header-right">
+        <div id="bigProgress" class="big-progress">進度 0 / 4</div>
+        <div class="badge"><span id="connDot" class="dot"></span><span id="connText">連線中</span></div>
+        <a class="nav-btn" href="./stage.html" target="_blank" rel="noopener">🖥️ 開啟投影頁</a>
+        <a class="nav-btn" href="./" target="_blank" rel="noopener">🎤 長老收音頁</a>
+      </div>
+    </header>
+
+    <!-- Family Manual Controls -->
+    <section class="panel">
+      <div class="panel-title">
+        <span>四大家族愛心控制</span>
+        <small>可手動點亮／熄滅任意家族，立即同步至投影頁與長老手機</small>
+      </div>
+      <div id="familyGrid" class="family-grid"></div>
+      <div class="global-actions">
+        <button id="lightAllBtn" class="btn-gold" type="button">✨ 全部點亮 (4 / 4)</button>
+        <button id="resetAllBtn" class="btn-danger" type="button">↺ 重設全部 (0 / 4)</button>
+      </div>
+    </section>
+
+    <div class="two-col">
+      <!-- Global Rehearsal Tuning -->
+      <section class="panel">
+        <div class="panel-title">
+          <span>🎚️ 全場收音靈敏度設定</span>
+          <small>即時同步所有長老手機</small>
+        </div>
+
+        <div class="presets">
+          <button class="preset-btn" type="button" data-db="-38" data-sec="3">安靜教室 (-38 dB / 3秒)</button>
+          <button class="preset-btn" type="button" data-db="-32" data-sec="3.5">一般合唱 (-32 dB / 3.5秒)</button>
+          <button class="preset-btn" type="button" data-db="-26" data-sec="4">熱鬧禮堂 (-26 dB / 4秒)</button>
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-row">
+            <label for="thresholdSlider">
+              <span>收音音量門檻</span>
+              <strong id="thresholdVal">-32 dB</strong>
+            </label>
+            <input id="thresholdSlider" type="range" min="-50" max="-15" step="1" value="-32" />
+          </div>
+
+          <div class="slider-row">
+            <label for="sustainSlider">
+              <span>需持續清唱秒數</span>
+              <strong id="sustainVal">3.5 秒</strong>
+            </label>
+            <input id="sustainSlider" type="range" min="1.5" max="8" step="0.5" value="3.5" />
+          </div>
+        </div>
+
+        <p class="hint-text">
+          💡 彩排技巧：數值越接近 -50 dB 代表越靈敏（小聲就能亮心）；若禮堂背景雜音較大，可往 -25 dB 方向調高門檻。聲音完全在長老手機本機分析，系統不接收任何音訊。
+        </p>
+      </section>
+
+      <!-- Single QR Code -->
+      <section class="panel">
+        <div class="panel-title">
+          <span>📱 四大家族統一 QR Code</span>
+          <small>長老掃碼後選家族</small>
+        </div>
+        <div class="qr-box">
+          <div id="qrWrap" class="qr-svg-wrap"></div>
+          <div id="qrUrl" class="qr-url"></div>
+          <div class="qr-actions">
+            <button id="copyUrlBtn" class="preset-btn" type="button">📋 複製連結</button>
+            <button id="downloadQrBtn" class="preset-btn" type="button">⬇️ 下載 QR (SVG)</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="./qrcode.js"></script>
+  <script src="./shared.js"></script>
+  <script src="./host.js"></script>
+</body>
+</html>

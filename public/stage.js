@@ -1,0 +1,302 @@
+(function () {
+  'use strict';
+
+  const { HEART_PATH, FAMILIES, createStateClient } = window.SolsticeShared;
+
+  const heartsGrid = document.getElementById('heartsGrid');
+  const progressCount = document.getElementById('progressCount');
+  const orbsEl = document.getElementById('orbs');
+  const stageControls = document.getElementById('stageControls');
+  const qrBtn = document.getElementById('qrBtn');
+  const soundBtn = document.getElementById('soundBtn');
+  const fsBtn = document.getElementById('fsBtn');
+  const qrModal = document.getElementById('qrModal');
+  const qrFrame = document.getElementById('qrFrame');
+  const qrUrlText = document.getElementById('qrUrlText');
+  const qrCloseBtn = document.getElementById('qrCloseBtn');
+
+  // Build 4 family heart cards & 4 progress orbs
+  const cardEls = {};
+  const orbEls = {};
+
+  for (const fam of FAMILIES) {
+    const card = document.createElement('div');
+    card.className = 'heart-card';
+    card.style.setProperty('--fam-color', fam.primary);
+    card.style.setProperty('--fam-light', fam.light);
+    card.style.setProperty('--fam-glow', fam.glow);
+
+    const gradId = `stageGrad_${fam.id}`;
+    card.innerHTML = `
+      <div class="fam-banner-wrap">
+        <img class="fam-banner" src="${fam.emblemUrl}" alt="${fam.name}圖騰" />
+      </div>
+      <div class="heart-visual">
+        <div class="heart-halo"></div>
+        <div class="heart-ring"></div>
+        <svg class="heart-svg" viewBox="0 0 200 196" aria-hidden="true">
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0.2" y2="1">
+              <stop offset="0%" stop-color="${fam.light}" />
+              <stop offset="45%" stop-color="${fam.primary}" />
+              <stop offset="100%" stop-color="${fam.secondary}" />
+            </linearGradient>
+          </defs>
+          <path class="heart-fill-layer" d="${HEART_PATH}" fill="url(#${gradId})" />
+          <path class="heart-outline-layer" d="${HEART_PATH}" fill="none" stroke-width="5" />
+        </svg>
+        <div class="heart-emblem">${fam.iconSvg}</div>
+      </div>
+      <div class="fam-title">${fam.shortName}家族</div>
+      <div class="fam-state">等待歌聲點亮…</div>
+    `;
+    heartsGrid.appendChild(card);
+    cardEls[fam.id] = card;
+
+    const orb = document.createElement('div');
+    orb.className = 'orb';
+    orb.style.setProperty('--orb-color', fam.primary);
+    orbsEl.appendChild(orb);
+    orbEls[fam.id] = orb;
+  }
+
+  // --- Synthesized optional celebration chimes (Web Audio API) ---
+  let soundEnabled = false;
+  let chimeCtx = null;
+
+  function playNote(freq, startOffset, duration, gainVal = 0.12) {
+    if (!soundEnabled) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!chimeCtx) chimeCtx = new AudioCtx();
+    if (chimeCtx.state === 'suspended') chimeCtx.resume().catch(() => {});
+
+    const now = chimeCtx.currentTime + startOffset;
+    const osc = chimeCtx.createOscillator();
+    const gain = chimeCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(chimeCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.05);
+  }
+
+  function playHeartChime(litCount) {
+    const baseNotes = [523.25, 587.33, 659.25, 783.99]; // C5 D5 E5 G5
+    const f = baseNotes[Math.max(0, Math.min(3, litCount - 1))];
+    playNote(f, 0, 0.9, 0.14);
+    playNote(f * 1.5, 0.08, 1.1, 0.08);
+  }
+
+  function playFinaleChime() {
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
+      playNote(f, idx * 0.11, 1.8, 0.11);
+    });
+  }
+
+  soundBtn.addEventListener('click', () => {
+    soundEnabled = !soundEnabled;
+    soundBtn.textContent = soundEnabled ? '🔔 音效：開' : '🔇 音效：關';
+    if (soundEnabled) playNote(659.25, 0, 0.4, 0.08);
+  });
+
+  // --- Starry Solstice Canvas + Celebration Particles ---
+  const canvas = document.getElementById('skyCanvas');
+  const ctx = canvas.getContext('2d');
+  let W = window.innerWidth;
+  let H = window.innerHeight;
+  let allLitMode = false;
+
+  const stars = [];
+  const particles = [];
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  for (let i = 0; i < 110; i++) {
+    stars.push({
+      x: Math.random(),
+      y: Math.random(),
+      r: Math.random() * 1.6 + 0.4,
+      phase: Math.random() * Math.PI * 2,
+      speed: Math.random() * 0.015 + 0.005,
+    });
+  }
+
+  function spawnBurst(x, y, color, count = 42) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = Math.random() * 4.2 + 1.2;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 1.2,
+        r: Math.random() * 4 + 2,
+        alpha: 1,
+        decay: Math.random() * 0.012 + 0.008,
+        color,
+      });
+    }
+  }
+
+  function spawnLanternSpark() {
+    const colors = ['#fde68a', '#f59e0b', '#38bdf8', '#a78bfa', '#34d399'];
+    particles.push({
+      x: Math.random() * W,
+      y: H + 10,
+      vx: (Math.random() - 0.5) * 0.7,
+      vy: -(Math.random() * 1.4 + 0.6),
+      r: Math.random() * 3.2 + 1.5,
+      alpha: 0.9,
+      decay: 0.0045,
+      color: colors[Math.floor(Math.random() * colors.length)],
+    });
+  }
+
+  function animateCanvas() {
+    ctx.clearRect(0, 0, W, H);
+
+    // Twinkling stars
+    for (const s of stars) {
+      s.phase += s.speed;
+      const a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(s.phase));
+      ctx.fillStyle = `rgba(248, 250, 252, ${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Gentle rising lantern sparks during 4/4 finale
+    if (allLitMode && Math.random() < 0.32) {
+      spawnLanternSpark();
+    }
+
+    // Update & draw particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vx *= 0.99;
+      p.alpha -= p.decay;
+      if (p.alpha <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = p.alpha;
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    requestAnimationFrame(animateCanvas);
+  }
+  animateCanvas();
+
+  // --- State Sync & Transitions ---
+  let prevLit = { earth: false, ocean: false, sky: false, treehouse: false };
+  let prevAllLit = false;
+  let initialized = false;
+
+  function renderStage(state) {
+    progressCount.textContent = `${state.litCount} / ${state.totalCount}`;
+    allLitMode = Boolean(state.allLit);
+    document.body.classList.toggle('all-lit', allLitMode);
+
+    let newlyLitAny = false;
+    for (const fam of FAMILIES) {
+      const lit = Boolean(state.families[fam.id]?.lit);
+      const card = cardEls[fam.id];
+      card.classList.toggle('lit', lit);
+      card.querySelector('.fam-state').textContent = lit ? '已點亮 ✨' : '等待歌聲點亮…';
+      orbEls[fam.id].classList.toggle('lit', lit);
+
+      if (initialized && lit && !prevLit[fam.id]) {
+        newlyLitAny = true;
+        const rect = card.getBoundingClientRect();
+        spawnBurst(rect.left + rect.width / 2, rect.top + rect.height * 0.42, fam.primary, 48);
+        spawnBurst(rect.left + rect.width / 2, rect.top + rect.height * 0.42, fam.light, 20);
+      }
+      prevLit[fam.id] = lit;
+    }
+
+    if (initialized) {
+      if (allLitMode && !prevAllLit) {
+        playFinaleChime();
+        spawnBurst(W * 0.5, H * 0.45, '#fde68a', 70);
+      } else if (newlyLitAny) {
+        playHeartChime(state.litCount);
+      }
+    }
+
+    prevAllLit = allLitMode;
+    initialized = true;
+  }
+
+  createStateClient(renderStage);
+
+  // --- Fullscreen & QR Modal ---
+  function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }
+  fsBtn.addEventListener('click', toggleFullscreen);
+
+  function openQrModal() {
+    const url = window.SolsticeShared.getElderEntryUrl();
+    qrUrlText.textContent = url;
+    try {
+      qrFrame.innerHTML = window.SimpleQR.toSvg(url, { border: 3 });
+    } catch {
+      qrFrame.textContent = url;
+    }
+    qrModal.classList.add('open');
+  }
+  function closeQrModal() {
+    qrModal.classList.remove('open');
+  }
+  qrBtn.addEventListener('click', openQrModal);
+  qrCloseBtn.addEventListener('click', closeQrModal);
+  qrModal.addEventListener('click', (e) => {
+    if (e.target === qrModal) closeQrModal();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+    if (e.key === 'q' || e.key === 'Q') {
+      if (qrModal.classList.contains('open')) closeQrModal();
+      else openQrModal();
+    }
+    if (e.key === 'Escape') closeQrModal();
+  });
+
+  // Auto-fade controls when mouse is idle
+  let idleTimer = null;
+  function bumpControls() {
+    stageControls.classList.remove('idle');
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => stageControls.classList.add('idle'), 3500);
+  }
+  document.addEventListener('mousemove', bumpControls);
+  document.addEventListener('touchstart', bumpControls);
+  bumpControls();
+})();

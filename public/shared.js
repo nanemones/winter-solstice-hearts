@@ -1,0 +1,479 @@
+(function (global) {
+  'use strict';
+
+  const HEART_PATH =
+    'M100 178 C95 174 22 126 16 74 C12 42 36 18 65 18 C82 18 94 28 100 42 C106 28 118 18 135 18 C164 18 188 42 184 74 C178 126 105 174 100 178 Z';
+
+  function svgDataUri(svg) {
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+
+  function makeBannerSvg({ bg, accent, textColor, title, artwork }) {
+    return svgDataUri(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320">` +
+        `<defs><clipPath id="p"><path d="M2,2 H238 V240 L120,317 L2,240 Z"/></clipPath></defs>` +
+        `<g clip-path="url(#p)">` +
+        `<rect width="240" height="320" fill="${bg}"/>` +
+        `<rect x="0" y="0" width="240" height="22" fill="${accent}"/>` +
+        `<line x1="0" y1="22" x2="240" y2="22" stroke="#111" stroke-width="2"/>` +
+        `<text x="120" y="64" text-anchor="middle" font-family="PingFang TC, Noto Sans TC, Microsoft JhengHei, sans-serif" font-size="25" font-weight="500" letter-spacing="8" fill="${textColor}">${title}</text>` +
+        artwork +
+        `<polyline points="0,224 120,302 240,224" fill="none" stroke="${accent}" stroke-width="8"/>` +
+        `<polyline points="0,237 120,315 240,237" fill="none" stroke="${accent}" stroke-width="8"/>` +
+        `</g>` +
+        `<path d="M2,2 H238 V240 L120,317 L2,240 Z" fill="none" stroke="#111" stroke-width="2.5"/>` +
+      `</svg>`
+    );
+  }
+
+  const EARTH_BANNER = makeBannerSvg({
+    bg: '#ffff00',
+    accent: '#ff0000',
+    textColor: '#111111',
+    title: '大地家族',
+    artwork:
+      `<polygon points="120,86 158,155 82,155" fill="#e2efda"/>` +
+      `<polygon points="82,155 158,155 178,191 62,191" fill="#a9d18e"/>` +
+      `<polygon points="62,191 178,191 198,226 42,226" fill="#385723"/>` +
+      `<line x1="80" y1="155" x2="198" y2="226" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>` +
+      `<line x1="159" y1="155" x2="138" y2="191" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>`,
+  });
+
+  const OCEAN_BANNER = makeBannerSvg({
+    bg: '#548235',
+    accent: '#1f4e79',
+    textColor: '#ffffff',
+    title: '海洋家族',
+    artwork:
+      `<circle cx="120" cy="168" r="67" fill="#002060"/>` +
+      `<circle cx="127" cy="168" r="60" fill="#ffffff"/>` +
+      `<circle cx="133" cy="168" r="54" fill="#2f5597"/>` +
+      `<circle cx="139" cy="168" r="48" fill="#ffffff"/>` +
+      `<circle cx="145" cy="168" r="42" fill="#8faadc"/>` +
+      `<circle cx="150" cy="168" r="37" fill="#ffffff"/>`,
+  });
+
+  const SKY_BANNER = makeBannerSvg({
+    bg: '#2f5597',
+    accent: '#ffff00',
+    textColor: '#ffffff',
+    title: '天空家族',
+    artwork:
+      `<circle cx="162" cy="154" r="48" fill="#ffc000"/>` +
+      `<circle cx="162" cy="154" r="41" fill="none" stroke="#2f5597" stroke-width="3.5"/>` +
+      `<circle cx="106" cy="156" r="54" fill="#ffffff"/>` +
+      `<circle cx="66" cy="196" r="41" fill="#ffffff"/>` +
+      `<circle cx="174" cy="196" r="41" fill="#ffffff"/>` +
+      `<rect x="66" y="182" width="108" height="55" fill="#ffffff"/>`,
+  });
+
+  const TREEHOUSE_BANNER = makeBannerSvg({
+    bg: '#ff0000',
+    accent: '#548235',
+    textColor: '#111111',
+    title: '樹居家族',
+    artwork:
+      `<polygon points="103,189 137,189 155,224 85,224" fill="#c55a11"/>` +
+      `<rect x="70" y="88" width="100" height="101" fill="#e2f0d9" stroke="#548235" stroke-width="1.5"/>` +
+      `<rect x="87" y="105" width="66" height="67" fill="#548235"/>` +
+      `<rect x="104" y="122" width="32" height="33" fill="#385723"/>`,
+  });
+
+  const FAMILIES = [
+    {
+      id: 'earth',
+      name: '大地家族',
+      shortName: '大地',
+      tagline: '厚實溫暖・承載萬物',
+      primary: '#facc15',
+      secondary: '#ca8a04',
+      light: '#fef9c3',
+      glow: 'rgba(250, 204, 21, 0.72)',
+      emblemUrl: EARTH_BANNER,
+      iconSvg:
+        '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><polygon points="32,8 56,54 8,54" fill="currentColor" opacity="0.28"/><polygon points="32,8 44,31 20,31" fill="currentColor" opacity="0.9"/><polygon points="20,31 44,31 50,43 14,43" fill="currentColor" opacity="0.65"/><polygon points="14,43 50,43 56,54 8,54" fill="currentColor" opacity="0.42"/><path d="M20 31 L56 54 M44 31 L36 43" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/></svg>',
+    },
+    {
+      id: 'ocean',
+      name: '海洋家族',
+      shortName: '海洋',
+      tagline: '清澈遼闊・擁抱彼此',
+      primary: '#65a30d',
+      secondary: '#3f6212',
+      light: '#d9f99d',
+      glow: 'rgba(101, 163, 13, 0.72)',
+      emblemUrl: OCEAN_BANNER,
+      iconSvg:
+        '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="32" r="24" fill="#0f2b66"/><circle cx="34.5" cy="32" r="20.5" fill="#ffffff"/><circle cx="36.5" cy="32" r="17" fill="#2f5597"/><circle cx="38.5" cy="32" r="14" fill="#ffffff"/><circle cx="40" cy="32" r="11.5" fill="#8faadc"/><circle cx="41.5" cy="32" r="9.2" fill="#ffffff"/></svg>',
+    },
+    {
+      id: 'sky',
+      name: '天空家族',
+      shortName: '天空',
+      tagline: '自由閃耀・星光引路',
+      primary: '#3b82f6',
+      secondary: '#1d4ed8',
+      light: '#bfdbfe',
+      glow: 'rgba(59, 130, 246, 0.72)',
+      emblemUrl: SKY_BANNER,
+      iconSvg:
+        '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="42" cy="27" r="12" fill="#facc15"/><circle cx="42" cy="27" r="9.5" fill="none" stroke="#1e3a8a" stroke-width="1.6"/><path d="M20 48h26a10 10 0 0 0 1-19.95A13 13 0 0 0 21.5 29 9.5 9.5 0 0 0 20 48Z" fill="#ffffff"/></svg>',
+    },
+    {
+      id: 'treehouse',
+      name: '樹居家族',
+      shortName: '樹居',
+      tagline: '生生不息・茁壯成長',
+      primary: '#ef4444',
+      secondary: '#b91c1c',
+      light: '#fecaca',
+      glow: 'rgba(239, 68, 68, 0.72)',
+      emblemUrl: TREEHOUSE_BANNER,
+      iconSvg:
+        '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><polygon points="27,42 37,42 43,56 21,56" fill="#c25e1a"/><rect x="16" y="10" width="32" height="32" fill="#e2f0d9"/><rect x="21.5" y="15.5" width="21" height="21" fill="#548235"/><rect x="27" y="21" width="10" height="10" fill="#385723"/></svg>',
+    },
+  ];
+
+  const FAMILY_IDS = FAMILIES.map((f) => f.id);
+  const FAMILY_MAP = Object.fromEntries(FAMILIES.map((f) => [f.id, f]));
+
+  // Detect static hosting (e.g. GitHub Pages) vs Node/Bun backend server
+  const params = new URLSearchParams(window.location.search);
+  const IS_STATIC_RELAY =
+    window.location.hostname.endsWith('github.io') ||
+    params.get('mode') === 'static';
+
+  const RELAY_ROOM = (params.get('room') || 'heping-ws2026-hearts-9872b289').replace(/[^a-zA-Z0-9_-]/g, '');
+  const RELAY_BASE = `https://ntfy.sh/${RELAY_ROOM}`;
+
+  function getElderEntryUrl() {
+    const u = new URL('./', window.location.href);
+    u.search = params.get('room') ? `?room=${encodeURIComponent(RELAY_ROOM)}` : '';
+    u.hash = '';
+    return u.href;
+  }
+
+  // --- Static Relay Event-Sourced State Engine (only state events, zero audio) ---
+  const relayState = {
+    roundId: 1,
+    families: {
+      earth: { lit: false, litAt: null, source: null },
+      ocean: { lit: false, litAt: null, source: null },
+      sky: { lit: false, litAt: null, source: null },
+      treehouse: { lit: false, litAt: null, source: null },
+    },
+    config: { thresholdDb: -32, sustainSeconds: 3.5 },
+    updatedAt: Date.now(),
+  };
+  const relayPresence = new Map(); // clientId -> { familyId, ts }
+  const seenEventIds = new Set();
+  const relayListeners = new Set();
+  let lastSentPresenceKey = '';
+
+  function getRelayPublicState() {
+    const now = Date.now();
+    const eldersOnline = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
+    for (const [cid, info] of relayPresence.entries()) {
+      if (now - info.ts > 2 * 60 * 60 * 1000) {
+        relayPresence.delete(cid);
+      } else if (eldersOnline[info.familyId] !== undefined) {
+        eldersOnline[info.familyId] += 1;
+      }
+    }
+    const litCount = FAMILY_IDS.reduce((acc, id) => acc + (relayState.families[id].lit ? 1 : 0), 0);
+    return {
+      roundId: relayState.roundId,
+      litCount,
+      totalCount: FAMILY_IDS.length,
+      allLit: litCount === FAMILY_IDS.length,
+      families: {
+        earth: { ...relayState.families.earth },
+        ocean: { ...relayState.families.ocean },
+        sky: { ...relayState.families.sky },
+        treehouse: { ...relayState.families.treehouse },
+      },
+      config: { ...relayState.config },
+      eldersOnline,
+      updatedAt: relayState.updatedAt,
+    };
+  }
+
+  function notifyRelayListeners() {
+    const snap = getRelayPublicState();
+    for (const fn of relayListeners) {
+      try {
+        fn(snap);
+      } catch {}
+    }
+  }
+
+  function applyRelayEvent(evt) {
+    if (!evt || typeof evt !== 'object') return;
+    if (evt.id && seenEventIds.has(evt.id)) return;
+    if (evt.id) seenEventIds.add(evt.id);
+
+    const ts = Number(evt.ts) || Date.now();
+    switch (evt.type) {
+      case 'light': {
+        const fam = relayState.families[evt.familyId];
+        if (fam && !fam.lit) {
+          fam.lit = true;
+          fam.litAt = ts;
+          fam.source = evt.source === 'host' ? 'host' : 'elder';
+          relayState.updatedAt = ts;
+        }
+        break;
+      }
+      case 'unlight': {
+        const fam = relayState.families[evt.familyId];
+        if (fam) {
+          fam.lit = false;
+          fam.litAt = null;
+          fam.source = null;
+          relayState.updatedAt = ts;
+        }
+        break;
+      }
+      case 'light-all': {
+        for (const id of FAMILY_IDS) {
+          if (!relayState.families[id].lit) {
+            relayState.families[id] = { lit: true, litAt: ts, source: 'host' };
+          }
+        }
+        relayState.updatedAt = ts;
+        break;
+      }
+      case 'reset': {
+        relayState.roundId += 1;
+        for (const id of FAMILY_IDS) {
+          relayState.families[id] = { lit: false, litAt: null, source: null };
+        }
+        relayState.updatedAt = ts;
+        break;
+      }
+      case 'config': {
+        if (typeof evt.thresholdDb === 'number' && Number.isFinite(evt.thresholdDb)) {
+          relayState.config.thresholdDb = Math.max(-55, Math.min(-10, Math.round(evt.thresholdDb)));
+        }
+        if (typeof evt.sustainSeconds === 'number' && Number.isFinite(evt.sustainSeconds)) {
+          relayState.config.sustainSeconds = Math.max(1, Math.min(10, Math.round(evt.sustainSeconds * 2) / 2));
+        }
+        relayState.updatedAt = ts;
+        break;
+      }
+      case 'join': {
+        if (evt.clientId && FAMILY_MAP[evt.familyId]) {
+          relayPresence.set(evt.clientId, { familyId: evt.familyId, ts });
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  async function publishRelayEvent(evt) {
+    const payload = {
+      ...evt,
+      id: 'ev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8),
+      ts: Date.now(),
+    };
+    applyRelayEvent(payload);
+    notifyRelayListeners();
+    await fetch(RELAY_BASE, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      body: JSON.stringify(payload),
+    });
+    return getRelayPublicState();
+  }
+
+  async function apiPost(url, body = {}) {
+    if (!IS_STATIC_RELAY) {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+
+    // Translate API routes into lightweight relay events
+    const famMatch = url.match(/^\/api\/family\/([a-z]+)\/(light|unlight)$/);
+    if (famMatch) {
+      return publishRelayEvent({
+        type: famMatch[2],
+        familyId: famMatch[1],
+        source: body.source === 'host' ? 'host' : 'elder',
+      });
+    }
+    if (url === '/api/light-all') {
+      return publishRelayEvent({ type: 'light-all' });
+    }
+    if (url === '/api/reset') {
+      return publishRelayEvent({ type: 'reset' });
+    }
+    if (url === '/api/config') {
+      return publishRelayEvent({
+        type: 'config',
+        thresholdDb: body.thresholdDb,
+        sustainSeconds: body.sustainSeconds,
+      });
+    }
+    if (url === '/api/presence') {
+      // Only publish when family choice changes (respects free relay rate limits)
+      const key = `${body.clientId || ''}:${body.familyId || ''}`;
+      if (body.clientId && body.familyId && key !== lastSentPresenceKey) {
+        lastSentPresenceKey = key;
+        await publishRelayEvent({ type: 'join', clientId: body.clientId, familyId: body.familyId });
+      }
+      return { ok: true, eldersOnline: getRelayPublicState().eldersOnline };
+    }
+    return getRelayPublicState();
+  }
+
+  function createStateClient(onState, onConnectionChange) {
+    let es = null;
+    let connected = false;
+    let fallbackTimer = null;
+
+    const setConnected = (val) => {
+      if (connected !== val) {
+        connected = val;
+        if (onConnectionChange) onConnectionChange(val);
+      }
+    };
+
+    if (IS_STATIC_RELAY) {
+      relayListeners.add(onState);
+      onState(getRelayPublicState());
+
+      function handleNtfyFrame(rawData) {
+        try {
+          const outer = JSON.parse(rawData);
+          if (outer.event !== 'message' || !outer.message) return;
+          const evt = JSON.parse(outer.message);
+          applyRelayEvent(evt);
+          notifyRelayListeners();
+        } catch {}
+      }
+
+      async function pollHistory() {
+        try {
+          const res = await fetch(`${RELAY_BASE}/json?poll=1&since=12h`, { cache: 'no-store' });
+          if (!res.ok) return;
+          const text = await res.text();
+          for (const line of text.split('\n')) {
+            if (line.trim()) handleNtfyFrame(line);
+          }
+          setConnected(true);
+        } catch {}
+      }
+
+      function connectRelay() {
+        if (es) {
+          try {
+            es.close();
+          } catch {}
+        }
+        es = new EventSource(`${RELAY_BASE}/sse?since=12h`);
+        es.addEventListener('open', () => setConnected(true));
+        es.addEventListener('message', (e) => {
+          setConnected(true);
+          handleNtfyFrame(e.data);
+        });
+        es.addEventListener('error', () => setConnected(false));
+      }
+
+      pollHistory();
+      connectRelay();
+
+      fallbackTimer = setInterval(() => {
+        if (!connected) pollHistory();
+      }, 6000);
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          pollHistory();
+          if (!connected) connectRelay();
+        }
+      });
+
+      return {
+        refresh: pollHistory,
+        close() {
+          relayListeners.delete(onState);
+          clearInterval(fallbackTimer);
+          if (es) es.close();
+        },
+      };
+    }
+
+    // --- Default Node/Bun Backend SSE Mode ---
+    async function fetchSnapshot() {
+      try {
+        const res = await fetch('/api/state', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        onState(data);
+      } catch {}
+    }
+
+    function connect() {
+      if (es) {
+        try {
+          es.close();
+        } catch {}
+      }
+      es = new EventSource('/api/events');
+      es.addEventListener('open', () => setConnected(true));
+      es.addEventListener('state', (evt) => {
+        setConnected(true);
+        try {
+          onState(JSON.parse(evt.data));
+        } catch {}
+      });
+      es.addEventListener('error', () => setConnected(false));
+    }
+
+    fetchSnapshot();
+    connect();
+
+    fallbackTimer = setInterval(() => {
+      if (!connected) fetchSnapshot();
+    }, 4000);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        fetchSnapshot();
+        if (!connected) connect();
+      }
+    });
+
+    return {
+      refresh: fetchSnapshot,
+      close() {
+        clearInterval(fallbackTimer);
+        if (es) es.close();
+      },
+    };
+  }
+
+  function formatTime(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    return d.toLocaleTimeString('zh-TW', { hour12: false });
+  }
+
+  global.SolsticeShared = {
+    HEART_PATH,
+    FAMILIES,
+    FAMILY_MAP,
+    IS_STATIC_RELAY,
+    getElderEntryUrl,
+    apiPost,
+    createStateClient,
+    formatTime,
+  };
+})(window);
