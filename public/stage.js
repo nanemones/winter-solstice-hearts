@@ -283,7 +283,7 @@
 
   function triggerStageMist() {
     if (window.SolsticeMist) {
-      window.SolsticeMist.play({ duration: 3800, puffCount: 40, veilAlpha: 0.94 });
+      window.SolsticeMist.play({ duration: 6500, puffCount: 58, veilAlpha: 0.98 });
     }
   }
   if (mistBtn) mistBtn.addEventListener('click', triggerStageMist);

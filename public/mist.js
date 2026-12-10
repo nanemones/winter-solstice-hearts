@@ -39,17 +39,21 @@
   function getSprites() {
     if (!sprites) {
       sprites = {
+        bright: createWispSprite(
+          (a) => `rgba(226, 236, 252, ${(a * 0.72).toFixed(3)})`,
+          (a) => `rgba(176, 196, 232, ${(a * 0.42).toFixed(3)})`
+        ),
         cool: createWispSprite(
-          (a) => `rgba(196, 212, 242, ${(a * 0.42).toFixed(3)})`,
-          (a) => `rgba(130, 152, 200, ${(a * 0.24).toFixed(3)})`
+          (a) => `rgba(196, 212, 242, ${(a * 0.82).toFixed(3)})`,
+          (a) => `rgba(130, 152, 200, ${(a * 0.50).toFixed(3)})`
         ),
         deep: createWispSprite(
-          (a) => `rgba(18, 28, 56, ${(a * 0.78).toFixed(3)})`,
-          (a) => `rgba(11, 17, 36, ${(a * 0.45).toFixed(3)})`
+          (a) => `rgba(16, 26, 54, ${(a * 0.92).toFixed(3)})`,
+          (a) => `rgba(10, 16, 36, ${(a * 0.62).toFixed(3)})`
         ),
         gold: createWispSprite(
-          (a) => `rgba(252, 224, 155, ${(a * 0.16).toFixed(3)})`,
-          (a) => `rgba(245, 185, 95, ${(a * 0.08).toFixed(3)})`
+          (a) => `rgba(252, 224, 155, ${(a * 0.28).toFixed(3)})`,
+          (a) => `rgba(245, 185, 95, ${(a * 0.14).toFixed(3)})`
         ),
       };
     }
@@ -74,9 +78,9 @@
 
     const reducedMotion =
       window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const duration = reducedMotion ? 700 : options.duration ?? 3600;
-    const puffCount = reducedMotion ? 10 : options.puffCount ?? 36;
-    const veilAlphaMax = options.veilAlpha ?? 0.92;
+    const duration = reducedMotion ? 800 : options.duration ?? 6500;
+    const puffCount = reducedMotion ? 12 : options.puffCount ?? 58;
+    const veilAlphaMax = options.veilAlpha ?? 0.98;
 
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-hidden', 'true');
@@ -116,25 +120,32 @@
 
       // Push left puffs left & right puffs right, gently rising like real mist
       const dirX = dxFromCenter >= 0 ? 1 : -1;
-      const driftX = (dirX * (0.22 + Math.random() * 0.34) + dxFromCenter * 0.25) * W;
-      const driftY = (-0.06 - Math.random() * 0.16 + dyFromCenter * 0.12) * H;
+      const driftX = (dirX * (0.24 + Math.random() * 0.36) + dxFromCenter * 0.28) * W;
+      const driftY = (-0.05 - Math.random() * 0.15 + dyFromCenter * 0.1) * H;
 
       const kindRoll = Math.random();
-      const sprite = kindRoll < 0.42 ? sp.deep : kindRoll < 0.9 ? sp.cool : sp.gold;
+      const sprite =
+        kindRoll < 0.28
+          ? sp.deep
+          : kindRoll < 0.64
+          ? sp.cool
+          : kindRoll < 0.92
+          ? sp.bright
+          : sp.gold;
 
-      // Center puffs begin clearing slightly earlier than outer edge puffs
-      const delay = Math.min(0.24, distCenter * 0.14 + Math.random() * 0.08);
+      // Center puffs begin clearing slightly earlier than outer edge puffs, with a brief initial hold
+      const delay = Math.min(0.32, 0.06 + distCenter * 0.16 + Math.random() * 0.08);
       puffs.push({
         sprite,
         x0,
         y0,
         driftX,
         driftY,
-        baseSize: (0.42 + Math.random() * 0.48) * Math.max(minDim, maxDim * 0.58),
-        grow: 1.22 + Math.random() * 0.35,
+        baseSize: (0.52 + Math.random() * 0.56) * Math.max(minDim, maxDim * 0.62),
+        grow: 1.28 + Math.random() * 0.4,
         rot0: Math.random() * Math.PI * 2,
-        rotSpeed: (Math.random() - 0.5) * 0.55,
-        alpha: 0.72 + Math.random() * 0.28,
+        rotSpeed: (Math.random() - 0.5) * 0.45,
+        alpha: 0.85 + Math.random() * 0.15,
         delay,
       });
     }
@@ -163,30 +174,32 @@
 
       ctx.clearRect(0, 0, W, H);
 
-      // 1. Base twilight mist veil fading softly from center outward
-      const veilProgress = easeOutCubic(Math.min(1, rawT / 0.78));
+      // 1. Base twilight mist veil fading slowly from center outward
+      const veilProgress = easeInOutCubic(Math.min(1, Math.max(0, (rawT - 0.06) / 0.82)));
       const veilAlpha = veilAlphaMax * (1 - veilProgress);
       if (veilAlpha > 0.004) {
         const rg = ctx.createRadialGradient(
           W * 0.5,
           H * 0.48,
-          veilProgress * maxDim * 0.15,
+          veilProgress * maxDim * 0.18,
           W * 0.5,
           H * 0.48,
-          maxDim * 0.85
+          maxDim * 0.88
         );
-        rg.addColorStop(0, `rgba(12, 19, 38, ${(veilAlpha * 0.72).toFixed(3)})`);
-        rg.addColorStop(0.55, `rgba(14, 22, 44, ${(veilAlpha * 0.92).toFixed(3)})`);
+        rg.addColorStop(0, `rgba(18, 27, 50, ${(veilAlpha * 0.82).toFixed(3)})`);
+        rg.addColorStop(0.55, `rgba(16, 24, 46, ${(veilAlpha * 0.95).toFixed(3)})`);
         rg.addColorStop(1, `rgba(7, 11, 24, ${veilAlpha.toFixed(3)})`);
         ctx.fillStyle = rg;
         ctx.fillRect(0, 0, W, H);
       }
 
-      // 2. Billowing mist plumes parting outward & dissolving
+      // 2. Billowing mist plumes parting outward & lingering softly before dissolving
       for (const p of puffs) {
         const localT = Math.max(0, Math.min(1, (rawT - p.delay) / (1 - p.delay)));
         const moveE = easeInOutCubic(localT);
-        const fadeE = 1 - easeInOutCubic(localT);
+        // Keep smoke dense during the first 30% of its motion, then smoothly dissipate
+        const fadeT = Math.max(0, (localT - 0.18) / 0.82);
+        const fadeE = 1 - easeInOutCubic(fadeT);
         const alpha = p.alpha * fadeE;
         if (alpha <= 0.005) continue;
 
