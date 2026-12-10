@@ -7,6 +7,7 @@
   const progressCount = document.getElementById('progressCount');
   const orbsEl = document.getElementById('orbs');
   const stageControls = document.getElementById('stageControls');
+  const mistBtn = document.getElementById('mistBtn');
   const qrBtn = document.getElementById('qrBtn');
   const soundBtn = document.getElementById('soundBtn');
   const fsBtn = document.getElementById('fsBtn');
@@ -280,8 +281,17 @@
     if (e.target === qrModal) closeQrModal();
   });
 
+  function triggerStageMist() {
+    if (window.SolsticeMist) {
+      window.SolsticeMist.play({ duration: 3800, puffCount: 40, veilAlpha: 0.94 });
+    }
+  }
+  if (mistBtn) mistBtn.addEventListener('click', triggerStageMist);
+  triggerStageMist();
+
   document.addEventListener('keydown', (e) => {
     if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+    if (e.key === 'm' || e.key === 'M') triggerStageMist();
     if (e.key === 'q' || e.key === 'Q') {
       if (qrModal.classList.contains('open')) closeQrModal();
       else openQrModal();
