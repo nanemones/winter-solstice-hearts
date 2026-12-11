@@ -40,12 +40,12 @@
     if (!sprites) {
       sprites = {
         bright: createWispSprite(
-          (a) => `rgba(226, 236, 252, ${(a * 0.72).toFixed(3)})`,
-          (a) => `rgba(176, 196, 232, ${(a * 0.42).toFixed(3)})`
+          (a) => `rgba(226, 236, 252, ${(a * 0.74).toFixed(3)})`,
+          (a) => `rgba(176, 196, 232, ${(a * 0.44).toFixed(3)})`
         ),
         cool: createWispSprite(
-          (a) => `rgba(196, 212, 242, ${(a * 0.82).toFixed(3)})`,
-          (a) => `rgba(130, 152, 200, ${(a * 0.50).toFixed(3)})`
+          (a) => `rgba(196, 212, 242, ${(a * 0.84).toFixed(3)})`,
+          (a) => `rgba(130, 152, 200, ${(a * 0.52).toFixed(3)})`
         ),
         deep: createWispSprite(
           (a) => `rgba(16, 26, 54, ${(a * 0.92).toFixed(3)})`,
@@ -64,10 +64,6 @@
     return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   }
 
-  function easeOutCubic(t) {
-    return 1 - Math.pow(1 - t, 3);
-  }
-
   let activeCancel = null;
 
   function play(options = {}) {
@@ -78,8 +74,12 @@
 
     const reducedMotion =
       window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const duration = reducedMotion ? 800 : options.duration ?? 6500;
-    const puffCount = reducedMotion ? 12 : options.puffCount ?? 58;
+
+    // Phase 1: floating & billowing mist; Phase 2: slow parting & clearing
+    const floatDuration = reducedMotion ? 200 : options.floatDuration ?? 2600;
+    const clearDuration = reducedMotion ? 600 : options.clearDuration ?? 5600;
+    const totalDuration = floatDuration + clearDuration;
+    const puffCount = reducedMotion ? 12 : options.puffCount ?? 62;
     const veilAlphaMax = options.veilAlpha ?? 0.98;
 
     const canvas = document.createElement('canvas');
@@ -107,50 +107,64 @@
     const minDim = Math.min(W, H);
     const maxDim = Math.max(W, H);
 
-    // Build layered mist plumes that part outward from center
     const puffs = [];
     for (let i = 0; i < puffCount; i++) {
       const u = Math.random();
       const v = Math.random();
-      const x0 = (u * 1.24 - 0.12) * W;
-      const y0 = (v * 1.2 - 0.1) * H;
+      const x0 = (u * 1.28 - 0.14) * W;
+      const y0 = (v * 1.22 - 0.11) * H;
       const dxFromCenter = (x0 - W * 0.5) / (W * 0.5 || 1);
       const dyFromCenter = (y0 - H * 0.5) / (H * 0.5 || 1);
       const distCenter = Math.hypot(dxFromCenter, dyFromCenter);
 
-      // Push left puffs left & right puffs right, gently rising like real mist
+      // Parting vector for Phase 2 (left puffs go left, right puffs go right)
       const dirX = dxFromCenter >= 0 ? 1 : -1;
-      const driftX = (dirX * (0.24 + Math.random() * 0.36) + dxFromCenter * 0.28) * W;
-      const driftY = (-0.05 - Math.random() * 0.15 + dyFromCenter * 0.1) * H;
+      const partX = (dirX * (0.26 + Math.random() * 0.36) + dxFromCenter * 0.28) * W;
+      const partY = (-0.06 - Math.random() * 0.16 + dyFromCenter * 0.1) * H;
+
+      // Ambient drifting & swirling motion during Phase 1 (and continuing smoothly into Phase 2)
+      const breezeDir = Math.random() < 0.72 ? 1 : -1;
+      const flowVx = breezeDir * (22 + Math.random() * 38); // px/sec gentle wind drift
+      const flowVy = -(4 + Math.random() * 14);             // px/sec slight upward float
+      const swayAmpX = 18 + Math.random() * 34;
+      const swayAmpY = 10 + Math.random() * 20;
+      const swayFreq = 0.75 + Math.random() * 0.9;          // rad/sec
+      const swayPhase = Math.random() * Math.PI * 2;
 
       const kindRoll = Math.random();
       const sprite =
-        kindRoll < 0.28
+        kindRoll < 0.25
           ? sp.deep
-          : kindRoll < 0.64
+          : kindRoll < 0.62
           ? sp.cool
           : kindRoll < 0.92
           ? sp.bright
           : sp.gold;
 
-      // Center puffs begin clearing slightly earlier than outer edge puffs, with a brief initial hold
-      const delay = Math.min(0.32, 0.06 + distCenter * 0.16 + Math.random() * 0.08);
+      // Center puffs start parting slightly earlier than outer puffs during Phase 2
+      const clearDelay = Math.min(0.28, distCenter * 0.16 + Math.random() * 0.08);
+
       puffs.push({
         sprite,
         x0,
         y0,
-        driftX,
-        driftY,
-        baseSize: (0.52 + Math.random() * 0.56) * Math.max(minDim, maxDim * 0.62),
-        grow: 1.28 + Math.random() * 0.4,
+        partX,
+        partY,
+        flowVx,
+        flowVy,
+        swayAmpX,
+        swayAmpY,
+        swayFreq,
+        swayPhase,
+        baseSize: (0.50 + Math.random() * 0.56) * Math.max(minDim, maxDim * 0.62),
+        grow: 1.30 + Math.random() * 0.40,
         rot0: Math.random() * Math.PI * 2,
-        rotSpeed: (Math.random() - 0.5) * 0.45,
-        alpha: 0.85 + Math.random() * 0.15,
-        delay,
+        rotRate: (Math.random() - 0.5) * 0.16, // rad/sec continuous slow swirl
+        alpha: 0.84 + Math.random() * 0.16,
+        clearDelay,
       });
     }
 
-    // Add gentle stage reveal class if present
     document.body.classList.add('mist-revealing');
     let rafId = null;
     let startTime = null;
@@ -170,43 +184,51 @@
     function frame(now) {
       if (stopped) return;
       if (startTime === null) startTime = now;
-      const rawT = Math.min(1, (now - startTime) / duration);
+      const elapsedMs = now - startTime;
+      const elapsedSec = elapsedMs / 1000;
+      const clearT = Math.max(0, Math.min(1, (elapsedMs - floatDuration) / clearDuration));
 
       ctx.clearRect(0, 0, W, H);
 
-      // 1. Base twilight mist veil fading slowly from center outward
-      const veilProgress = easeInOutCubic(Math.min(1, Math.max(0, (rawT - 0.06) / 0.82)));
+      // 1. Base twilight mist veil: holds dense during Phase 1, then dissolves smoothly in Phase 2
+      const veilProgress = easeInOutCubic(Math.min(1, clearT / 0.84));
       const veilAlpha = veilAlphaMax * (1 - veilProgress);
       if (veilAlpha > 0.004) {
         const rg = ctx.createRadialGradient(
           W * 0.5,
           H * 0.48,
-          veilProgress * maxDim * 0.18,
+          veilProgress * maxDim * 0.2,
           W * 0.5,
           H * 0.48,
-          maxDim * 0.88
+          maxDim * 0.9
         );
-        rg.addColorStop(0, `rgba(18, 27, 50, ${(veilAlpha * 0.82).toFixed(3)})`);
-        rg.addColorStop(0.55, `rgba(16, 24, 46, ${(veilAlpha * 0.95).toFixed(3)})`);
+        rg.addColorStop(0, `rgba(18, 27, 50, ${(veilAlpha * 0.84).toFixed(3)})`);
+        rg.addColorStop(0.55, `rgba(16, 24, 46, ${(veilAlpha * 0.96).toFixed(3)})`);
         rg.addColorStop(1, `rgba(7, 11, 24, ${veilAlpha.toFixed(3)})`);
         ctx.fillStyle = rg;
         ctx.fillRect(0, 0, W, H);
       }
 
-      // 2. Billowing mist plumes parting outward & lingering softly before dissolving
+      // 2. Billowing mist plumes: visibly floating & rolling first, then parting & dissipating
       for (const p of puffs) {
-        const localT = Math.max(0, Math.min(1, (rawT - p.delay) / (1 - p.delay)));
-        const moveE = easeInOutCubic(localT);
-        // Keep smoke dense during the first 30% of its motion, then smoothly dissipate
-        const fadeT = Math.max(0, (localT - 0.18) / 0.82);
+        const localClearT = Math.max(0, Math.min(1, (clearT - p.clearDelay) / (1 - p.clearDelay)));
+        const partE = easeInOutCubic(localClearT);
+
+        // Keep full mist opacity throughout Phase 1, then soften & fade during Phase 2
+        const fadeT = Math.max(0, (localClearT - 0.14) / 0.86);
         const fadeE = 1 - easeInOutCubic(fadeT);
-        const alpha = p.alpha * fadeE;
+        // Subtle breathing shimmer while floating
+        const breathe = 0.92 + 0.08 * Math.sin(elapsedSec * 1.1 + p.swayPhase);
+        const alpha = p.alpha * breathe * fadeE;
         if (alpha <= 0.005) continue;
 
-        const x = p.x0 + p.driftX * moveE;
-        const y = p.y0 + p.driftY * moveE;
-        const size = p.baseSize * (1 + (p.grow - 1) * moveE);
-        const rot = p.rot0 + p.rotSpeed * moveE;
+        const floatX = p.flowVx * elapsedSec + Math.sin(elapsedSec * p.swayFreq + p.swayPhase) * p.swayAmpX;
+        const floatY = p.flowVy * elapsedSec + Math.cos(elapsedSec * p.swayFreq * 0.8 + p.swayPhase) * p.swayAmpY;
+
+        const x = p.x0 + floatX + p.partX * partE;
+        const y = p.y0 + floatY + p.partY * partE;
+        const size = p.baseSize * (1 + 0.04 * Math.sin(elapsedSec * 0.9 + p.swayPhase) + (p.grow - 1) * partE);
+        const rot = p.rot0 + p.rotRate * elapsedSec + partE * (p.rotRate >= 0 ? 0.35 : -0.35);
 
         ctx.save();
         ctx.globalAlpha = alpha;
@@ -216,7 +238,7 @@
         ctx.restore();
       }
 
-      if (rawT < 1) {
+      if (elapsedMs < totalDuration) {
         rafId = requestAnimationFrame(frame);
       } else {
         cleanup();

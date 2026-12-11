@@ -282,8 +282,19 @@
   });
 
   function triggerStageMist() {
+    const shell = document.querySelector('.stage-shell');
+    if (shell) {
+      shell.style.animation = 'none';
+      void shell.offsetWidth;
+      shell.style.animation = '';
+    }
     if (window.SolsticeMist) {
-      window.SolsticeMist.play({ duration: 6500, puffCount: 58, veilAlpha: 0.98 });
+      window.SolsticeMist.play({
+        floatDuration: 2600,
+        clearDuration: 5600,
+        puffCount: 62,
+        veilAlpha: 0.98,
+      });
     }
   }
   if (mistBtn) mistBtn.addEventListener('click', triggerStageMist);
