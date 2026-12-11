@@ -1,31 +1,40 @@
 (function (global) {
   'use strict';
 
-  function createWispSprite(innerRgba, midRgba) {
-    const size = 256;
+  function createWispSprite(innerRgba, midRgba, stretched = false) {
+    const w = stretched ? 320 : 256;
+    const h = stretched ? 180 : 256;
     const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
+    c.width = w;
+    c.height = h;
     const ctx = c.getContext('2d');
 
-    // Multi-lobe overlapping radial puffs for an organic billowing smoke look
-    const lobes = [
-      { x: 0.50, y: 0.50, r: 0.46, a: 0.90 },
-      { x: 0.34, y: 0.46, r: 0.34, a: 0.65 },
-      { x: 0.67, y: 0.47, r: 0.33, a: 0.62 },
-      { x: 0.47, y: 0.34, r: 0.30, a: 0.55 },
-      { x: 0.56, y: 0.64, r: 0.32, a: 0.50 },
-      { x: 0.28, y: 0.60, r: 0.26, a: 0.40 },
-      { x: 0.72, y: 0.61, r: 0.25, a: 0.38 },
-    ];
+    // Asymmetric multi-lobe puffs with crisp wispy contrast so motion is clearly visible
+    const lobes = stretched
+      ? [
+          { x: 0.28, y: 0.52, r: 0.24, a: 0.85 },
+          { x: 0.46, y: 0.44, r: 0.28, a: 0.95 },
+          { x: 0.65, y: 0.50, r: 0.25, a: 0.88 },
+          { x: 0.80, y: 0.56, r: 0.18, a: 0.60 },
+          { x: 0.36, y: 0.62, r: 0.20, a: 0.55 },
+          { x: 0.56, y: 0.34, r: 0.19, a: 0.52 },
+        ]
+      : [
+          { x: 0.48, y: 0.50, r: 0.38, a: 0.92 },
+          { x: 0.30, y: 0.46, r: 0.27, a: 0.70 },
+          { x: 0.68, y: 0.48, r: 0.26, a: 0.68 },
+          { x: 0.44, y: 0.32, r: 0.23, a: 0.58 },
+          { x: 0.58, y: 0.66, r: 0.24, a: 0.54 },
+          { x: 0.24, y: 0.62, r: 0.20, a: 0.42 },
+        ];
 
     for (const l of lobes) {
-      const cx = l.x * size;
-      const cy = l.y * size;
-      const rad = l.r * size;
-      const g = ctx.createRadialGradient(cx, cy, rad * 0.05, cx, cy, rad);
+      const cx = l.x * w;
+      const cy = l.y * h;
+      const rad = l.r * Math.min(w, h) * (stretched ? 1.45 : 1.0);
+      const g = ctx.createRadialGradient(cx, cy, rad * 0.04, cx, cy, rad);
       g.addColorStop(0, innerRgba(l.a));
-      g.addColorStop(0.48, midRgba(l.a * 0.52));
+      g.addColorStop(0.42, midRgba(l.a * 0.5));
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -39,21 +48,31 @@
   function getSprites() {
     if (!sprites) {
       sprites = {
-        bright: createWispSprite(
-          (a) => `rgba(226, 236, 252, ${(a * 0.74).toFixed(3)})`,
-          (a) => `rgba(176, 196, 232, ${(a * 0.44).toFixed(3)})`
+        deep: createWispSprite(
+          (a) => `rgba(14, 23, 48, ${(a * 0.90).toFixed(3)})`,
+          (a) => `rgba(9, 15, 34, ${(a * 0.58).toFixed(3)})`,
+          false
         ),
         cool: createWispSprite(
-          (a) => `rgba(196, 212, 242, ${(a * 0.84).toFixed(3)})`,
-          (a) => `rgba(130, 152, 200, ${(a * 0.52).toFixed(3)})`
+          (a) => `rgba(182, 204, 240, ${(a * 0.76).toFixed(3)})`,
+          (a) => `rgba(116, 142, 194, ${(a * 0.40).toFixed(3)})`,
+          false
         ),
-        deep: createWispSprite(
-          (a) => `rgba(16, 26, 54, ${(a * 0.92).toFixed(3)})`,
-          (a) => `rgba(10, 16, 36, ${(a * 0.62).toFixed(3)})`
+        // High-contrast stretched smoke ribbons that visibly sweep across the screen
+        ribbonBright: createWispSprite(
+          (a) => `rgba(235, 243, 255, ${(a * 0.68).toFixed(3)})`,
+          (a) => `rgba(170, 194, 234, ${(a * 0.30).toFixed(3)})`,
+          true
+        ),
+        ribbonShadow: createWispSprite(
+          (a) => `rgba(10, 18, 40, ${(a * 0.72).toFixed(3)})`,
+          (a) => `rgba(18, 30, 62, ${(a * 0.34).toFixed(3)})`,
+          true
         ),
         gold: createWispSprite(
-          (a) => `rgba(252, 224, 155, ${(a * 0.28).toFixed(3)})`,
-          (a) => `rgba(245, 185, 95, ${(a * 0.14).toFixed(3)})`
+          (a) => `rgba(253, 226, 158, ${(a * 0.32).toFixed(3)})`,
+          (a) => `rgba(245, 185, 95, ${(a * 0.14).toFixed(3)})`,
+          true
         ),
       };
     }
@@ -75,12 +94,11 @@
     const reducedMotion =
       window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    // Phase 1: floating & billowing mist; Phase 2: slow parting & clearing
     const floatDuration = reducedMotion ? 200 : options.floatDuration ?? 2600;
     const clearDuration = reducedMotion ? 600 : options.clearDuration ?? 5600;
     const totalDuration = floatDuration + clearDuration;
-    const puffCount = reducedMotion ? 12 : options.puffCount ?? 62;
-    const veilAlphaMax = options.veilAlpha ?? 0.98;
+    const puffCount = reducedMotion ? 12 : options.puffCount ?? 64;
+    const veilAlphaMax = options.veilAlpha ?? 0.96;
 
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-hidden', 'true');
@@ -107,45 +125,55 @@
     const minDim = Math.min(W, H);
     const maxDim = Math.max(W, H);
 
+    // Create 2 distinct layers:
+    // 1) Base billowing clouds (rolling steadily at ~120-210 px/s)
+    // 2) Distinct foreground wispy smoke ribbons (sweeping briskly at ~220-380 px/s so motion is super vivid!)
     const puffs = [];
     for (let i = 0; i < puffCount; i++) {
-      const u = Math.random();
-      const v = Math.random();
-      const x0 = (u * 1.28 - 0.14) * W;
-      const y0 = (v * 1.22 - 0.11) * H;
+      const isRibbon = i >= Math.floor(puffCount * 0.45);
+      const x0 = (Math.random() * 1.6 - 0.3) * W;
+      const y0 = (Math.random() * 1.16 - 0.08) * H;
       const dxFromCenter = (x0 - W * 0.5) / (W * 0.5 || 1);
       const dyFromCenter = (y0 - H * 0.5) / (H * 0.5 || 1);
       const distCenter = Math.hypot(dxFromCenter, dyFromCenter);
 
-      // Parting vector for Phase 2 (left puffs go left, right puffs go right)
+      // Parting vector for Phase 2 (center clears outward)
       const dirX = dxFromCenter >= 0 ? 1 : -1;
-      const partX = (dirX * (0.26 + Math.random() * 0.36) + dxFromCenter * 0.28) * W;
-      const partY = (-0.06 - Math.random() * 0.16 + dyFromCenter * 0.1) * H;
+      const partX = (dirX * (0.28 + Math.random() * 0.38) + dxFromCenter * 0.25) * W;
+      const partY = (-0.08 - Math.random() * 0.18 + dyFromCenter * 0.1) * H;
 
-      // Ambient drifting & swirling motion during Phase 1 (and continuing smoothly into Phase 2)
-      const breezeDir = Math.random() < 0.72 ? 1 : -1;
-      const flowVx = breezeDir * (22 + Math.random() * 38); // px/sec gentle wind drift
-      const flowVy = -(4 + Math.random() * 14);             // px/sec slight upward float
-      const swayAmpX = 18 + Math.random() * 34;
-      const swayAmpY = 10 + Math.random() * 20;
-      const swayFreq = 0.75 + Math.random() * 0.9;          // rad/sec
+      // Brisk, clearly visible wind flow (mostly left-to-right with curling eddies)
+      const windSign = Math.random() < 0.82 ? 1 : -1;
+      const flowVx = isRibbon
+        ? windSign * (210 + Math.random() * 180)
+        : windSign * (110 + Math.random() * 100);
+      const flowVy = isRibbon
+        ? -(18 + Math.random() * 34)
+        : -(10 + Math.random() * 20);
+
+      const swayAmpX = isRibbon ? 26 + Math.random() * 40 : 18 + Math.random() * 28;
+      const swayAmpY = isRibbon ? 22 + Math.random() * 32 : 14 + Math.random() * 22;
+      const swayFreq = isRibbon ? 1.5 + Math.random() * 1.3 : 1.0 + Math.random() * 0.9;
       const swayPhase = Math.random() * Math.PI * 2;
 
-      const kindRoll = Math.random();
-      const sprite =
-        kindRoll < 0.25
-          ? sp.deep
-          : kindRoll < 0.62
-          ? sp.cool
-          : kindRoll < 0.92
-          ? sp.bright
-          : sp.gold;
+      let sprite;
+      if (isRibbon) {
+        const r = Math.random();
+        sprite = r < 0.58 ? sp.ribbonBright : r < 0.88 ? sp.ribbonShadow : sp.gold;
+      } else {
+        sprite = Math.random() < 0.42 ? sp.deep : sp.cool;
+      }
 
-      // Center puffs start parting slightly earlier than outer puffs during Phase 2
-      const clearDelay = Math.min(0.28, distCenter * 0.16 + Math.random() * 0.08);
+      const baseW = isRibbon
+        ? (0.34 + Math.random() * 0.34) * maxDim
+        : (0.42 + Math.random() * 0.38) * Math.max(minDim, maxDim * 0.52);
+      const baseH = isRibbon ? baseW * 0.56 : baseW;
+
+      const clearDelay = Math.min(0.28, distCenter * 0.15 + Math.random() * 0.08);
 
       puffs.push({
         sprite,
+        isRibbon,
         x0,
         y0,
         partX,
@@ -156,11 +184,12 @@
         swayAmpY,
         swayFreq,
         swayPhase,
-        baseSize: (0.50 + Math.random() * 0.56) * Math.max(minDim, maxDim * 0.62),
-        grow: 1.30 + Math.random() * 0.40,
-        rot0: Math.random() * Math.PI * 2,
-        rotRate: (Math.random() - 0.5) * 0.16, // rad/sec continuous slow swirl
-        alpha: 0.84 + Math.random() * 0.16,
+        baseW,
+        baseH,
+        grow: 1.28 + Math.random() * 0.36,
+        rot0: isRibbon ? (Math.random() - 0.5) * 0.45 : Math.random() * Math.PI * 2,
+        rotRate: isRibbon ? (Math.random() - 0.5) * 0.22 : (Math.random() - 0.5) * 0.48,
+        alpha: isRibbon ? 0.72 + Math.random() * 0.24 : 0.84 + Math.random() * 0.16,
         clearDelay,
       });
     }
@@ -190,7 +219,7 @@
 
       ctx.clearRect(0, 0, W, H);
 
-      // 1. Base twilight mist veil: holds dense during Phase 1, then dissolves smoothly in Phase 2
+      // 1. Base twilight mist veil: holds dense during Phase 1, dissolves smoothly in Phase 2
       const veilProgress = easeInOutCubic(Math.min(1, clearT / 0.84));
       const veilAlpha = veilAlphaMax * (1 - veilProgress);
       if (veilAlpha > 0.004) {
@@ -202,39 +231,53 @@
           H * 0.48,
           maxDim * 0.9
         );
-        rg.addColorStop(0, `rgba(18, 27, 50, ${(veilAlpha * 0.84).toFixed(3)})`);
-        rg.addColorStop(0.55, `rgba(16, 24, 46, ${(veilAlpha * 0.96).toFixed(3)})`);
+        rg.addColorStop(0, `rgba(14, 22, 44, ${(veilAlpha * 0.80).toFixed(3)})`);
+        rg.addColorStop(0.55, `rgba(12, 20, 42, ${(veilAlpha * 0.94).toFixed(3)})`);
         rg.addColorStop(1, `rgba(7, 11, 24, ${veilAlpha.toFixed(3)})`);
         ctx.fillStyle = rg;
         ctx.fillRect(0, 0, W, H);
       }
 
-      // 2. Billowing mist plumes: visibly floating & rolling first, then parting & dissipating
+      // 2. Flowing smoke clouds & brisk wispy ribbons
+      const wrapSpanX = W * 1.8;
+      const wrapMinX = -W * 0.4;
+
       for (const p of puffs) {
         const localClearT = Math.max(0, Math.min(1, (clearT - p.clearDelay) / (1 - p.clearDelay)));
         const partE = easeInOutCubic(localClearT);
 
-        // Keep full mist opacity throughout Phase 1, then soften & fade during Phase 2
-        const fadeT = Math.max(0, (localClearT - 0.14) / 0.86);
+        const fadeT = Math.max(0, (localClearT - 0.12) / 0.88);
         const fadeE = 1 - easeInOutCubic(fadeT);
-        // Subtle breathing shimmer while floating
-        const breathe = 0.92 + 0.08 * Math.sin(elapsedSec * 1.1 + p.swayPhase);
+        const breathe = 0.88 + 0.12 * Math.sin(elapsedSec * 1.9 + p.swayPhase);
         const alpha = p.alpha * breathe * fadeE;
         if (alpha <= 0.005) continue;
 
-        const floatX = p.flowVx * elapsedSec + Math.sin(elapsedSec * p.swayFreq + p.swayPhase) * p.swayAmpX;
-        const floatY = p.flowVy * elapsedSec + Math.cos(elapsedSec * p.swayFreq * 0.8 + p.swayPhase) * p.swayAmpY;
+        // Continuous wrap-around flow during Phase 1, then seamless continuation into Phase 2
+        const floatSec = floatDuration / 1000;
+        const wrapX = (val) => ((((val - wrapMinX) % wrapSpanX) + wrapSpanX) % wrapSpanX) + wrapMinX;
+        let baseX;
+        if (elapsedSec <= floatSec) {
+          baseX = wrapX(p.x0 + p.flowVx * elapsedSec);
+        } else {
+          const endPhase1X = wrapX(p.x0 + p.flowVx * floatSec);
+          baseX = endPhase1X + p.flowVx * (elapsedSec - floatSec) * 0.55;
+        }
+        const swayX = Math.sin(elapsedSec * p.swayFreq + p.swayPhase) * p.swayAmpX;
+        const swayY = Math.cos(elapsedSec * p.swayFreq * 0.85 + p.swayPhase) * p.swayAmpY;
 
-        const x = p.x0 + floatX + p.partX * partE;
-        const y = p.y0 + floatY + p.partY * partE;
-        const size = p.baseSize * (1 + 0.04 * Math.sin(elapsedSec * 0.9 + p.swayPhase) + (p.grow - 1) * partE);
+        // Gentle upward float (clamped slightly so ribbons stay in view during Phase 1)
+        const driftY = p.flowVy * Math.min(elapsedSec, (floatDuration / 1000) + 2.5);
+
+        const x = baseX + swayX + p.partX * partE;
+        const y = p.y0 + driftY + swayY + p.partY * partE;
+        const scale = 1 + 0.05 * Math.sin(elapsedSec * 1.4 + p.swayPhase) + (p.grow - 1) * partE;
         const rot = p.rot0 + p.rotRate * elapsedSec + partE * (p.rotRate >= 0 ? 0.35 : -0.35);
 
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.translate(x, y);
         ctx.rotate(rot);
-        ctx.drawImage(p.sprite, -size * 0.5, -size * 0.5, size, size);
+        ctx.drawImage(p.sprite, (-p.baseW * scale) * 0.5, (-p.baseH * scale) * 0.5, p.baseW * scale, p.baseH * scale);
         ctx.restore();
       }
 
