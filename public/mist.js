@@ -137,23 +137,23 @@
       const dyFromCenter = (y0 - H * 0.5) / (H * 0.5 || 1);
       const distCenter = Math.hypot(dxFromCenter, dyFromCenter);
 
-      // Parting vector for Phase 2 (center clears outward)
+      // Parting vector for Phase 2 (center clears outward & upward)
       const dirX = dxFromCenter >= 0 ? 1 : -1;
       const partX = (dirX * (0.28 + Math.random() * 0.38) + dxFromCenter * 0.25) * W;
-      const partY = (-0.08 - Math.random() * 0.18 + dyFromCenter * 0.1) * H;
+      const partY = (-0.22 - Math.random() * 0.28 + dyFromCenter * 0.08) * H;
 
-      // Brisk, clearly visible wind flow (mostly left-to-right with curling eddies)
-      const windSign = Math.random() < 0.82 ? 1 : -1;
+      // Fast, vivid rising smoke from bottom to top with lively lateral eddies
+      const windSign = Math.random() < 0.65 ? 1 : -1;
       const flowVx = isRibbon
-        ? windSign * (210 + Math.random() * 180)
-        : windSign * (110 + Math.random() * 100);
+        ? windSign * (90 + Math.random() * 140)
+        : windSign * (55 + Math.random() * 85);
       const flowVy = isRibbon
-        ? -(18 + Math.random() * 34)
-        : -(10 + Math.random() * 20);
+        ? -(360 + Math.random() * 240) // fast upward rising wisps
+        : -(210 + Math.random() * 150); // brisk rising base clouds
 
-      const swayAmpX = isRibbon ? 26 + Math.random() * 40 : 18 + Math.random() * 28;
-      const swayAmpY = isRibbon ? 22 + Math.random() * 32 : 14 + Math.random() * 22;
-      const swayFreq = isRibbon ? 1.5 + Math.random() * 1.3 : 1.0 + Math.random() * 0.9;
+      const swayAmpX = isRibbon ? 42 + Math.random() * 48 : 26 + Math.random() * 34;
+      const swayAmpY = isRibbon ? 16 + Math.random() * 22 : 12 + Math.random() * 18;
+      const swayFreq = isRibbon ? 2.4 + Math.random() * 1.6 : 1.6 + Math.random() * 1.1;
       const swayPhase = Math.random() * Math.PI * 2;
 
       let sprite;
@@ -165,9 +165,9 @@
       }
 
       const baseW = isRibbon
-        ? (0.34 + Math.random() * 0.34) * maxDim
-        : (0.42 + Math.random() * 0.38) * Math.max(minDim, maxDim * 0.52);
-      const baseH = isRibbon ? baseW * 0.56 : baseW;
+        ? (0.30 + Math.random() * 0.30) * maxDim
+        : (0.40 + Math.random() * 0.36) * Math.max(minDim, maxDim * 0.50);
+      const baseH = isRibbon ? baseW * 0.58 : baseW;
 
       const clearDelay = Math.min(0.28, distCenter * 0.15 + Math.random() * 0.08);
 
@@ -187,9 +187,10 @@
         baseW,
         baseH,
         grow: 1.28 + Math.random() * 0.36,
-        rot0: isRibbon ? (Math.random() - 0.5) * 0.45 : Math.random() * Math.PI * 2,
-        rotRate: isRibbon ? (Math.random() - 0.5) * 0.22 : (Math.random() - 0.5) * 0.48,
-        alpha: isRibbon ? 0.72 + Math.random() * 0.24 : 0.84 + Math.random() * 0.16,
+        // Tilt ribbons diagonally upward so rising motion reads vividly
+        rot0: isRibbon ? (Math.PI * 0.5) + (Math.random() - 0.5) * 0.9 : Math.random() * Math.PI * 2,
+        rotRate: isRibbon ? (Math.random() - 0.5) * 0.55 : (Math.random() - 0.5) * 0.75,
+        alpha: isRibbon ? 0.76 + Math.random() * 0.22 : 0.84 + Math.random() * 0.16,
         clearDelay,
       });
     }
@@ -238,9 +239,13 @@
         ctx.fillRect(0, 0, W, H);
       }
 
-      // 2. Flowing smoke clouds & brisk wispy ribbons
+      // 2. Flowing smoke clouds & brisk rising wispy ribbons
       const wrapSpanX = W * 1.8;
       const wrapMinX = -W * 0.4;
+      const wrapSpanY = H * 1.8;
+      const wrapMinY = -H * 0.4;
+      const floatSec = floatDuration / 1000;
+      const wrapCoord = (val, min, span) => ((((val - min) % span) + span) % span) + min;
 
       for (const p of puffs) {
         const localClearT = Math.max(0, Math.min(1, (clearT - p.clearDelay) / (1 - p.clearDelay)));
@@ -248,29 +253,30 @@
 
         const fadeT = Math.max(0, (localClearT - 0.12) / 0.88);
         const fadeE = 1 - easeInOutCubic(fadeT);
-        const breathe = 0.88 + 0.12 * Math.sin(elapsedSec * 1.9 + p.swayPhase);
+        const breathe = 0.86 + 0.14 * Math.sin(elapsedSec * 2.4 + p.swayPhase);
         const alpha = p.alpha * breathe * fadeE;
         if (alpha <= 0.005) continue;
 
-        // Continuous wrap-around flow during Phase 1, then seamless continuation into Phase 2
-        const floatSec = floatDuration / 1000;
-        const wrapX = (val) => ((((val - wrapMinX) % wrapSpanX) + wrapSpanX) % wrapSpanX) + wrapMinX;
+        // Continuous bottom-to-top wrap-around surge during Phase 1, then seamless rise & part in Phase 2
         let baseX;
+        let baseY;
         if (elapsedSec <= floatSec) {
-          baseX = wrapX(p.x0 + p.flowVx * elapsedSec);
+          baseX = wrapCoord(p.x0 + p.flowVx * elapsedSec, wrapMinX, wrapSpanX);
+          baseY = wrapCoord(p.y0 + p.flowVy * elapsedSec, wrapMinY, wrapSpanY);
         } else {
-          const endPhase1X = wrapX(p.x0 + p.flowVx * floatSec);
-          baseX = endPhase1X + p.flowVx * (elapsedSec - floatSec) * 0.55;
+          const dtAfter = elapsedSec - floatSec;
+          const endPhase1X = wrapCoord(p.x0 + p.flowVx * floatSec, wrapMinX, wrapSpanX);
+          const endPhase1Y = wrapCoord(p.y0 + p.flowVy * floatSec, wrapMinY, wrapSpanY);
+          baseX = endPhase1X + p.flowVx * dtAfter * 0.55;
+          baseY = endPhase1Y + p.flowVy * dtAfter * 0.45;
         }
+
         const swayX = Math.sin(elapsedSec * p.swayFreq + p.swayPhase) * p.swayAmpX;
         const swayY = Math.cos(elapsedSec * p.swayFreq * 0.85 + p.swayPhase) * p.swayAmpY;
 
-        // Gentle upward float (clamped slightly so ribbons stay in view during Phase 1)
-        const driftY = p.flowVy * Math.min(elapsedSec, (floatDuration / 1000) + 2.5);
-
         const x = baseX + swayX + p.partX * partE;
-        const y = p.y0 + driftY + swayY + p.partY * partE;
-        const scale = 1 + 0.05 * Math.sin(elapsedSec * 1.4 + p.swayPhase) + (p.grow - 1) * partE;
+        const y = baseY + swayY + p.partY * partE;
+        const scale = 1 + 0.06 * Math.sin(elapsedSec * 1.8 + p.swayPhase) + (p.grow - 1) * partE;
         const rot = p.rot0 + p.rotRate * elapsedSec + partE * (p.rotRate >= 0 ? 0.35 : -0.35);
 
         ctx.save();
