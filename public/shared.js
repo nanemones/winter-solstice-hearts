@@ -8,15 +8,16 @@
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
 
-  function makeBannerSvg({ bg, accent, textColor, title, artwork }) {
-    return svgDataUri(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320">` +
-        `<defs><clipPath id="p"><path d="M2,2 H238 V240 L120,317 L2,240 Z"/></clipPath></defs>` +
-        `<g clip-path="url(#p)">` +
+  function makeBannerSvgMarkup({ id, bg, accent, textColor, title, artwork }) {
+    const clipId = `bannerClip_${id}_${Math.random().toString(36).slice(2, 6)}`;
+    return (
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320" role="img" aria-label="${title}圖騰">` +
+        `<defs><clipPath id="${clipId}"><path d="M2,2 H238 V240 L120,317 L2,240 Z"/></clipPath></defs>` +
+        `<g clip-path="url(#${clipId})">` +
         `<rect width="240" height="320" fill="${bg}"/>` +
         `<rect x="0" y="0" width="240" height="22" fill="${accent}"/>` +
         `<line x1="0" y1="22" x2="240" y2="22" stroke="#111" stroke-width="2"/>` +
-        `<text x="120" y="64" text-anchor="middle" font-family="Huninn, Zen Maru Gothic, Hiragino Maru Gothic ProN, PingFang TC, Microsoft JhengHei, sans-serif" font-size="25" font-weight="600" letter-spacing="8" fill="${textColor}">${title}</text>` +
+        `<text x="120" y="64" text-anchor="middle" font-family="Huninn, Hiragino Maru Gothic ProN, PingFang TC, sans-serif" font-size="25" font-weight="400" letter-spacing="8" fill="${textColor}">${title}</text>` +
         artwork +
         `<polyline points="0,224 120,302 240,224" fill="none" stroke="${accent}" stroke-width="8"/>` +
         `<polyline points="0,237 120,315 240,237" fill="none" stroke="${accent}" stroke-width="8"/>` +
@@ -26,7 +27,8 @@
     );
   }
 
-  const EARTH_BANNER = makeBannerSvg({
+  const EARTH_BANNER_SVG = makeBannerSvgMarkup({
+    id: 'earth',
     bg: '#ffff00',
     accent: '#ff0000',
     textColor: '#111111',
@@ -39,7 +41,8 @@
       `<line x1="159" y1="155" x2="138" y2="191" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>`,
   });
 
-  const OCEAN_BANNER = makeBannerSvg({
+  const OCEAN_BANNER_SVG = makeBannerSvgMarkup({
+    id: 'ocean',
     bg: '#548235',
     accent: '#1f4e79',
     textColor: '#ffffff',
@@ -53,7 +56,8 @@
       `<circle cx="150" cy="168" r="37" fill="#ffffff"/>`,
   });
 
-  const SKY_BANNER = makeBannerSvg({
+  const SKY_BANNER_SVG = makeBannerSvgMarkup({
+    id: 'sky',
     bg: '#2f5597',
     accent: '#ffff00',
     textColor: '#ffffff',
@@ -67,7 +71,8 @@
       `<rect x="66" y="182" width="108" height="55" fill="#ffffff"/>`,
   });
 
-  const TREEHOUSE_BANNER = makeBannerSvg({
+  const TREEHOUSE_BANNER_SVG = makeBannerSvgMarkup({
+    id: 'treehouse',
     bg: '#ff0000',
     accent: '#548235',
     textColor: '#111111',
@@ -78,6 +83,11 @@
       `<rect x="87" y="105" width="66" height="67" fill="#548235"/>` +
       `<rect x="104" y="122" width="32" height="33" fill="#385723"/>`,
   });
+
+  const EARTH_BANNER = svgDataUri(EARTH_BANNER_SVG);
+  const OCEAN_BANNER = svgDataUri(OCEAN_BANNER_SVG);
+  const SKY_BANNER = svgDataUri(SKY_BANNER_SVG);
+  const TREEHOUSE_BANNER = svgDataUri(TREEHOUSE_BANNER_SVG);
 
   const FAMILIES = [
     {
@@ -90,6 +100,7 @@
       light: '#fef9c3',
       glow: 'rgba(250, 204, 21, 0.72)',
       emblemUrl: EARTH_BANNER,
+      emblemSvg: EARTH_BANNER_SVG,
       iconSvg:
         '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><polygon points="32,8 56,54 8,54" fill="currentColor" opacity="0.28"/><polygon points="32,8 44,31 20,31" fill="currentColor" opacity="0.9"/><polygon points="20,31 44,31 50,43 14,43" fill="currentColor" opacity="0.65"/><polygon points="14,43 50,43 56,54 8,54" fill="currentColor" opacity="0.42"/><path d="M20 31 L56 54 M44 31 L36 43" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/></svg>',
     },
@@ -103,6 +114,7 @@
       light: '#d9f99d',
       glow: 'rgba(101, 163, 13, 0.72)',
       emblemUrl: OCEAN_BANNER,
+      emblemSvg: OCEAN_BANNER_SVG,
       iconSvg:
         '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="32" r="24" fill="#0f2b66"/><circle cx="34.5" cy="32" r="20.5" fill="#ffffff"/><circle cx="36.5" cy="32" r="17" fill="#2f5597"/><circle cx="38.5" cy="32" r="14" fill="#ffffff"/><circle cx="40" cy="32" r="11.5" fill="#8faadc"/><circle cx="41.5" cy="32" r="9.2" fill="#ffffff"/></svg>',
     },
@@ -116,6 +128,7 @@
       light: '#bfdbfe',
       glow: 'rgba(59, 130, 246, 0.72)',
       emblemUrl: SKY_BANNER,
+      emblemSvg: SKY_BANNER_SVG,
       iconSvg:
         '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="42" cy="27" r="12" fill="#facc15"/><circle cx="42" cy="27" r="9.5" fill="none" stroke="#1e3a8a" stroke-width="1.6"/><path d="M20 48h26a10 10 0 0 0 1-19.95A13 13 0 0 0 21.5 29 9.5 9.5 0 0 0 20 48Z" fill="#ffffff"/></svg>',
     },
@@ -129,6 +142,7 @@
       light: '#fecaca',
       glow: 'rgba(239, 68, 68, 0.72)',
       emblemUrl: TREEHOUSE_BANNER,
+      emblemSvg: TREEHOUSE_BANNER_SVG,
       iconSvg:
         '<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><polygon points="27,42 37,42 43,56 21,56" fill="#c25e1a"/><rect x="16" y="10" width="32" height="32" fill="#e2f0d9"/><rect x="21.5" y="15.5" width="21" height="21" fill="#548235"/><rect x="27" y="21" width="10" height="10" fill="#385723"/></svg>',
     },

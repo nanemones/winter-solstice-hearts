@@ -31,7 +31,7 @@
     const clipId = `stageClip_${fam.id}`;
     card.innerHTML = `
       <div class="fam-banner-wrap">
-        <img class="fam-banner" src="${fam.emblemUrl}" alt="${fam.name}圖騰" />
+        ${fam.emblemSvg}
       </div>
       <div class="heart-visual">
         <div class="heart-halo"></div>

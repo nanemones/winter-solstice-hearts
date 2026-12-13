@@ -94,7 +94,7 @@
     btn.style.setProperty('--fam-glow', fam.glow);
     btn.innerHTML = `
       <span class="lit-chip">已點亮 ✨</span>
-      <span class="emblem-wrap"><img class="emblem-img" src="${fam.emblemUrl}" alt="${fam.name}圖騰" /></span>
+      <span class="emblem-wrap">${fam.emblemSvg}</span>
       <span class="fam-name">${fam.shortName}家族</span>
       <span class="fam-tag">${fam.tagline}</span>
     `;
@@ -148,7 +148,7 @@
 
     const fam = FAMILY_MAP[id];
     selectedHint.textContent = `已選：${fam.name}`;
-    familyBadgeName.innerHTML = `<span class="family-badge-wrap"><img src="${fam.emblemUrl}" alt="${fam.name}圖騰" /><span>${fam.name}</span></span>`;
+    familyBadgeName.innerHTML = `<span class="family-badge-wrap">${fam.emblemSvg}<span>${fam.name}</span></span>`;
     familyBadgeName.style.color = fam.primary;
 
     heartBox.style.setProperty('--fam-glow', fam.glow);

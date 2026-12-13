@@ -60,7 +60,7 @@
     card.innerHTML = `
       <div class="fam-top">
         <div class="fam-name-row">
-          <span class="fam-icon"><img src="${fam.emblemUrl}" alt="${fam.name}圖騰" /></span>
+          <span class="fam-icon">${fam.emblemSvg}</span>
           <span>${fam.name}</span>
         </div>
         <span class="fam-pill">未點亮</span>
