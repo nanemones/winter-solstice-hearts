@@ -20,14 +20,14 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
 };
 
-// In-memory ceremony state (only lit status & rehearsal tuning — never audio)
+// In-memory ceremony state (only lit status & milestone progress — never audio)
 const state = {
   roundId: 1,
   families: {
-    earth: { lit: false, litAt: null, source: null },
-    ocean: { lit: false, litAt: null, source: null },
-    sky: { lit: false, litAt: null, source: null },
-    treehouse: { lit: false, litAt: null, source: null },
+    earth: { lit: false, litAt: null, source: null, progress: 0 },
+    ocean: { lit: false, litAt: null, source: null, progress: 0 },
+    sky: { lit: false, litAt: null, source: null, progress: 0 },
+    treehouse: { lit: false, litAt: null, source: null, progress: 0 },
   },
   config: {
     thresholdDb: -32,    // Default normal singing volume threshold (dBFS)
@@ -40,36 +40,8 @@ const state = {
 const presence = new Map();
 const PRESENCE_TTL_MS = 30_000;
 
-// Ephemeral per-elder charging progress (0..100 integer only — never audio)
-// key: `${familyId}:${clientId}` -> { familyId, progress, updatedAt }
-const familyProgressMap = new Map();
-const PROGRESS_TTL_MS = 6_000;
-
 // Connected SSE clients
 const sseClients = new Set();
-
-function cleanupProgress() {
-  const now = Date.now();
-  let changed = false;
-  for (const [k, info] of familyProgressMap.entries()) {
-    if (now - info.updatedAt > PROGRESS_TTL_MS) {
-      familyProgressMap.delete(k);
-      changed = true;
-    }
-  }
-  return changed;
-}
-
-function getFamilyProgressMap() {
-  cleanupProgress();
-  const best = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
-  for (const info of familyProgressMap.values()) {
-    if (best[info.familyId] !== undefined && info.progress > best[info.familyId]) {
-      best[info.familyId] = info.progress;
-    }
-  }
-  return best;
-}
 
 function cleanupPresence() {
   const now = Date.now();
@@ -96,13 +68,12 @@ function getPresenceCounts() {
 
 function getPublicState() {
   const litCount = FAMILY_IDS.reduce((acc, id) => acc + (state.families[id].lit ? 1 : 0), 0);
-  const prog = getFamilyProgressMap();
   const familiesOut = {};
   for (const id of FAMILY_IDS) {
     const f = state.families[id];
     familiesOut[id] = {
       ...f,
-      progress: f.lit ? 100 : prog[id],
+      progress: f.lit ? 100 : f.progress || 0,
     };
   }
   return {
@@ -131,8 +102,7 @@ function broadcastState() {
 // Keepalive ping for SSE connections (prevents proxy/mobile timeouts)
 setInterval(() => {
   const presenceChanged = cleanupPresence();
-  const progressChanged = cleanupProgress();
-  if (presenceChanged || progressChanged) {
+  if (presenceChanged) {
     broadcastState();
   }
   for (const res of sseClients) {
@@ -259,15 +229,12 @@ async function handleRequest(req, res) {
     const fam = state.families[familyId];
     if (action === 'progress') {
       if (!fam.lit) {
-        const cid = typeof body.clientId === 'string' ? body.clientId.slice(0, 64) : 'anon';
-        const pct = Math.max(0, Math.min(100, Math.round(Number(body.progress) || 0)));
-        const key = `${familyId}:${cid}`;
-        if (pct <= 0) {
-          familyProgressMap.delete(key);
-        } else {
-          familyProgressMap.set(key, { familyId, progress: pct, updatedAt: Date.now() });
+        const pct = Math.max(0, Math.min(95, Math.round(Number(body.progress) || 0)));
+        if (pct > (fam.progress || 0)) {
+          fam.progress = pct;
+          state.updatedAt = Date.now();
+          broadcastState();
         }
-        broadcastState();
       }
       return sendJson(res, 200, { ok: true });
     }
@@ -277,17 +244,16 @@ async function handleRequest(req, res) {
         fam.lit = true;
         fam.litAt = Date.now();
         fam.source = body.source === 'host' ? 'host' : 'elder';
+        fam.progress = 100;
         state.updatedAt = Date.now();
         broadcastState();
       }
     } else {
-      if (fam.lit) {
+      if (fam.lit || fam.progress > 0) {
         fam.lit = false;
         fam.litAt = null;
         fam.source = null;
-        for (const [k, info] of familyProgressMap.entries()) {
-          if (info.familyId === familyId) familyProgressMap.delete(k);
-        }
+        fam.progress = 0;
         state.updatedAt = Date.now();
         broadcastState();
       }
@@ -299,7 +265,7 @@ async function handleRequest(req, res) {
     const now = Date.now();
     for (const id of FAMILY_IDS) {
       if (!state.families[id].lit) {
-        state.families[id] = { lit: true, litAt: now, source: 'host' };
+        state.families[id] = { lit: true, litAt: now, source: 'host', progress: 100 };
       }
     }
     state.updatedAt = now;
@@ -309,9 +275,8 @@ async function handleRequest(req, res) {
 
   if (pathname === '/api/reset' && method === 'POST') {
     state.roundId += 1;
-    familyProgressMap.clear();
     for (const id of FAMILY_IDS) {
-      state.families[id] = { lit: false, litAt: null, source: null };
+      state.families[id] = { lit: false, litAt: null, source: null, progress: 0 };
     }
     state.updatedAt = Date.now();
     broadcastState();

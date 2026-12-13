@@ -143,6 +143,7 @@
     sessionStorage.setItem('solstice_family', id);
     accumulatedSec = 0;
     triggerInFlight = false;
+    lastReportedPct = 0;
 
     const fam = FAMILY_MAP[id];
     selectedHint.textContent = `已選：${fam.name}`;
@@ -174,6 +175,7 @@
     if (lastRoundId !== null && serverState.roundId !== lastRoundId) {
       accumulatedSec = 0;
       triggerInFlight = false;
+      lastReportedPct = 0;
     }
     lastRoundId = serverState.roundId;
 
@@ -314,31 +316,16 @@
     }
   }
 
-  function maybeReportProgress(ratio, forceZero = false) {
+  // Send clean discrete milestone signals (20% -> 40% -> 60% -> 80%) so stage heart lights up step-by-step
+  function maybeReportProgress(ratio) {
     if (!selectedFamilyId || isSelectedFamilyLit()) return;
-    const isRelay = Boolean(window.SolsticeShared.IS_STATIC_RELAY);
-    const step = isRelay ? 10 : 5;
-    const minIntervalMs = isRelay ? 450 : 250;
-    const now = performance.now();
+    const rawPct = Math.round(ratio * 100);
+    const milestone = Math.min(80, Math.floor(rawPct / 20) * 20);
+    if (milestone <= 0 || milestone <= lastReportedPct) return;
 
-    const rawPct = forceZero ? 0 : Math.min(95, Math.round(ratio * 100));
-    const quantized = rawPct <= 0 ? 0 : Math.min(95, Math.max(step, Math.round(rawPct / step) * step));
-
-    if (quantized === lastReportedPct) {
-      // Refresh active non-zero progress periodically so stage TTL doesn't expire
-      if (quantized > 0 && now - lastProgressSentAt > 3500) {
-        lastProgressSentAt = now;
-        apiPost(`/api/family/${selectedFamilyId}/progress`, { clientId, progress: quantized }).catch(() => {});
-      }
-      return;
-    }
-    if (!forceZero && quantized > 0 && now - lastProgressSentAt < minIntervalMs) {
-      return;
-    }
-
-    lastReportedPct = quantized;
-    lastProgressSentAt = now;
-    apiPost(`/api/family/${selectedFamilyId}/progress`, { clientId, progress: quantized }).catch(() => {});
+    lastReportedPct = milestone;
+    lastProgressSentAt = performance.now();
+    apiPost(`/api/family/${selectedFamilyId}/progress`, { clientId, progress: milestone }).catch(() => {});
   }
 
   function stopMic() {
@@ -353,7 +340,6 @@
     }
     analyser = null;
     accumulatedSec = 0;
-    maybeReportProgress(0, true);
     releaseWakeLock();
     micToggleBtn.classList.remove('active');
     micToggleBtn.textContent = '🎤 開啟手機麥克風';
