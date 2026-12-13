@@ -166,9 +166,23 @@
     updatedAt: Date.now(),
   };
   const relayPresence = new Map(); // clientId -> { familyId, ts }
+  const relayProgress = new Map(); // `${familyId}:${clientId}` -> { familyId, progress, ts }
+  const RELAY_PROGRESS_TTL_MS = 7_000;
   const seenEventIds = new Set();
   const relayListeners = new Set();
   let lastSentPresenceKey = '';
+
+  function cleanupRelayProgress() {
+    const now = Date.now();
+    let changed = false;
+    for (const [k, info] of relayProgress.entries()) {
+      if (now - info.ts > RELAY_PROGRESS_TTL_MS) {
+        relayProgress.delete(k);
+        changed = true;
+      }
+    }
+    return changed;
+  }
 
   function getRelayPublicState() {
     const now = Date.now();
@@ -180,6 +194,13 @@
         eldersOnline[info.familyId] += 1;
       }
     }
+    cleanupRelayProgress();
+    const bestProg = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
+    for (const info of relayProgress.values()) {
+      if (bestProg[info.familyId] !== undefined && info.progress > bestProg[info.familyId]) {
+        bestProg[info.familyId] = info.progress;
+      }
+    }
     const litCount = FAMILY_IDS.reduce((acc, id) => acc + (relayState.families[id].lit ? 1 : 0), 0);
     return {
       roundId: relayState.roundId,
@@ -187,10 +208,10 @@
       totalCount: FAMILY_IDS.length,
       allLit: litCount === FAMILY_IDS.length,
       families: {
-        earth: { ...relayState.families.earth },
-        ocean: { ...relayState.families.ocean },
-        sky: { ...relayState.families.sky },
-        treehouse: { ...relayState.families.treehouse },
+        earth: { ...relayState.families.earth, progress: relayState.families.earth.lit ? 100 : bestProg.earth },
+        ocean: { ...relayState.families.ocean, progress: relayState.families.ocean.lit ? 100 : bestProg.ocean },
+        sky: { ...relayState.families.sky, progress: relayState.families.sky.lit ? 100 : bestProg.sky },
+        treehouse: { ...relayState.families.treehouse, progress: relayState.families.treehouse.lit ? 100 : bestProg.treehouse },
       },
       config: { ...relayState.config },
       eldersOnline,
@@ -230,6 +251,9 @@
           fam.lit = false;
           fam.litAt = null;
           fam.source = null;
+          for (const [k, info] of relayProgress.entries()) {
+            if (info.familyId === evt.familyId) relayProgress.delete(k);
+          }
           relayState.updatedAt = ts;
         }
         break;
@@ -245,10 +269,24 @@
       }
       case 'reset': {
         relayState.roundId += 1;
+        relayProgress.clear();
         for (const id of FAMILY_IDS) {
           relayState.families[id] = { lit: false, litAt: null, source: null };
         }
         relayState.updatedAt = ts;
+        break;
+      }
+      case 'progress': {
+        // Ignore stale progress events replayed from ntfy 12h history
+        if (Date.now() - ts > RELAY_PROGRESS_TTL_MS) break;
+        const fam = relayState.families[evt.familyId];
+        if (fam && !fam.lit) {
+          const cid = typeof evt.clientId === 'string' ? evt.clientId.slice(0, 64) : 'anon';
+          const pct = Math.max(0, Math.min(100, Math.round(Number(evt.progress) || 0)));
+          const key = `${evt.familyId}:${cid}`;
+          if (pct <= 0) relayProgress.delete(key);
+          else relayProgress.set(key, { familyId: evt.familyId, progress: pct, ts });
+        }
         break;
       }
       case 'config': {
@@ -300,8 +338,16 @@
     }
 
     // Translate API routes into lightweight relay events
-    const famMatch = url.match(/^\/api\/family\/([a-z]+)\/(light|unlight)$/);
+    const famMatch = url.match(/^\/api\/family\/([a-z]+)\/(light|unlight|progress)$/);
     if (famMatch) {
+      if (famMatch[2] === 'progress') {
+        return publishRelayEvent({
+          type: 'progress',
+          familyId: famMatch[1],
+          clientId: body.clientId,
+          progress: body.progress,
+        });
+      }
       return publishRelayEvent({
         type: famMatch[2],
         familyId: famMatch[1],
@@ -390,8 +436,9 @@
       connectRelay();
 
       fallbackTimer = setInterval(() => {
+        if (cleanupRelayProgress()) notifyRelayListeners();
         if (!connected) pollHistory();
-      }, 6000);
+      }, 2000);
 
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {

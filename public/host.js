@@ -184,7 +184,8 @@
         ref.btn.textContent = '熄滅此心';
         ref.btn.className = 'action-btn unlight-btn';
       } else {
-        ref.sourceLine.textContent = '等待孩子合唱或手動點亮';
+        const pct = Math.max(0, Math.min(99, Math.round(Number(info.progress) || 0)));
+        ref.sourceLine.textContent = pct > 0 ? `🎶 收音累積中 ${pct}%` : '等待孩子合唱或手動點亮';
         ref.btn.textContent = '手動點亮';
         ref.btn.className = 'action-btn light-btn';
       }

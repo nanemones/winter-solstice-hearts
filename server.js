@@ -40,8 +40,36 @@ const state = {
 const presence = new Map();
 const PRESENCE_TTL_MS = 30_000;
 
+// Ephemeral per-elder charging progress (0..100 integer only — never audio)
+// key: `${familyId}:${clientId}` -> { familyId, progress, updatedAt }
+const familyProgressMap = new Map();
+const PROGRESS_TTL_MS = 6_000;
+
 // Connected SSE clients
 const sseClients = new Set();
+
+function cleanupProgress() {
+  const now = Date.now();
+  let changed = false;
+  for (const [k, info] of familyProgressMap.entries()) {
+    if (now - info.updatedAt > PROGRESS_TTL_MS) {
+      familyProgressMap.delete(k);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function getFamilyProgressMap() {
+  cleanupProgress();
+  const best = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
+  for (const info of familyProgressMap.values()) {
+    if (best[info.familyId] !== undefined && info.progress > best[info.familyId]) {
+      best[info.familyId] = info.progress;
+    }
+  }
+  return best;
+}
 
 function cleanupPresence() {
   const now = Date.now();
@@ -68,12 +96,21 @@ function getPresenceCounts() {
 
 function getPublicState() {
   const litCount = FAMILY_IDS.reduce((acc, id) => acc + (state.families[id].lit ? 1 : 0), 0);
+  const prog = getFamilyProgressMap();
+  const familiesOut = {};
+  for (const id of FAMILY_IDS) {
+    const f = state.families[id];
+    familiesOut[id] = {
+      ...f,
+      progress: f.lit ? 100 : prog[id],
+    };
+  }
   return {
     roundId: state.roundId,
     litCount,
     totalCount: FAMILY_IDS.length,
     allLit: litCount === FAMILY_IDS.length,
-    families: state.families,
+    families: familiesOut,
     config: state.config,
     eldersOnline: getPresenceCounts(),
     updatedAt: state.updatedAt,
@@ -94,7 +131,8 @@ function broadcastState() {
 // Keepalive ping for SSE connections (prevents proxy/mobile timeouts)
 setInterval(() => {
   const presenceChanged = cleanupPresence();
-  if (presenceChanged) {
+  const progressChanged = cleanupProgress();
+  if (presenceChanged || progressChanged) {
     broadcastState();
   }
   for (const res of sseClients) {
@@ -204,8 +242,8 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // POST /api/family/:id/light  or  /api/family/:id/unlight
-  const familyMatch = pathname.match(/^\/api\/family\/([a-z]+)\/(light|unlight)$/);
+  // POST /api/family/:id/light  or  /api/family/:id/unlight  or  /api/family/:id/progress
+  const familyMatch = pathname.match(/^\/api\/family\/([a-z]+)\/(light|unlight|progress)$/);
   if (familyMatch && method === 'POST') {
     const [, familyId, action] = familyMatch;
     if (!FAMILY_IDS.includes(familyId)) {
@@ -219,6 +257,21 @@ async function handleRequest(req, res) {
     }
 
     const fam = state.families[familyId];
+    if (action === 'progress') {
+      if (!fam.lit) {
+        const cid = typeof body.clientId === 'string' ? body.clientId.slice(0, 64) : 'anon';
+        const pct = Math.max(0, Math.min(100, Math.round(Number(body.progress) || 0)));
+        const key = `${familyId}:${cid}`;
+        if (pct <= 0) {
+          familyProgressMap.delete(key);
+        } else {
+          familyProgressMap.set(key, { familyId, progress: pct, updatedAt: Date.now() });
+        }
+        broadcastState();
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
     if (action === 'light') {
       if (!fam.lit) {
         fam.lit = true;
@@ -232,6 +285,9 @@ async function handleRequest(req, res) {
         fam.lit = false;
         fam.litAt = null;
         fam.source = null;
+        for (const [k, info] of familyProgressMap.entries()) {
+          if (info.familyId === familyId) familyProgressMap.delete(k);
+        }
         state.updatedAt = Date.now();
         broadcastState();
       }
@@ -253,6 +309,7 @@ async function handleRequest(req, res) {
 
   if (pathname === '/api/reset' && method === 'POST') {
     state.roundId += 1;
+    familyProgressMap.clear();
     for (const id of FAMILY_IDS) {
       state.families[id] = { lit: false, litAt: null, source: null };
     }

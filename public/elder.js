@@ -68,6 +68,8 @@
   let smoothedDb = -70;
   let accumulatedSec = 0;
   let triggerInFlight = false;
+  let lastReportedPct = 0;
+  let lastProgressSentAt = 0;
   let wakeLock = null;
   let localSensitivityOffset = Number(localStorage.getItem('solstice_local_offset') || 0);
 
@@ -312,6 +314,33 @@
     }
   }
 
+  function maybeReportProgress(ratio, forceZero = false) {
+    if (!selectedFamilyId || isSelectedFamilyLit()) return;
+    const isRelay = Boolean(window.SolsticeShared.IS_STATIC_RELAY);
+    const step = isRelay ? 10 : 5;
+    const minIntervalMs = isRelay ? 450 : 250;
+    const now = performance.now();
+
+    const rawPct = forceZero ? 0 : Math.min(95, Math.round(ratio * 100));
+    const quantized = rawPct <= 0 ? 0 : Math.min(95, Math.max(step, Math.round(rawPct / step) * step));
+
+    if (quantized === lastReportedPct) {
+      // Refresh active non-zero progress periodically so stage TTL doesn't expire
+      if (quantized > 0 && now - lastProgressSentAt > 3500) {
+        lastProgressSentAt = now;
+        apiPost(`/api/family/${selectedFamilyId}/progress`, { clientId, progress: quantized }).catch(() => {});
+      }
+      return;
+    }
+    if (!forceZero && quantized > 0 && now - lastProgressSentAt < minIntervalMs) {
+      return;
+    }
+
+    lastReportedPct = quantized;
+    lastProgressSentAt = now;
+    apiPost(`/api/family/${selectedFamilyId}/progress`, { clientId, progress: quantized }).catch(() => {});
+  }
+
   function stopMic() {
     micActive = false;
     if (rafId) {
@@ -323,6 +352,8 @@
       mediaStream = null;
     }
     analyser = null;
+    accumulatedSec = 0;
+    maybeReportProgress(0, true);
     releaseWakeLock();
     micToggleBtn.classList.remove('active');
     micToggleBtn.textContent = '🎤 開啟手機麥克風';
@@ -391,6 +422,7 @@
 
       const ratio = accumulatedSec / cfg.sustainSeconds;
       setHeartFill(ratio, false);
+      maybeReportProgress(ratio);
 
       if (accumulatedSec > 0.15) {
         statusText.textContent = `🎶 收到歌聲！持續清唱中 ${accumulatedSec.toFixed(1)} / ${cfg.sustainSeconds} 秒`;

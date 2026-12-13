@@ -158,14 +158,20 @@
       place-items: center;
     }
 
+    .heart-card.charging {
+      border-color: rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.055);
+      box-shadow: 0 0 28px -10px var(--fam-glow);
+    }
+
     .heart-halo {
       position: absolute;
       inset: -16%;
       border-radius: 50%;
       background: radial-gradient(circle, var(--fam-glow) 0%, transparent 68%);
-      opacity: 0.08;
-      transform: scale(0.75);
-      transition: opacity 0.8s ease, transform 0.8s ease;
+      opacity: calc(0.08 + var(--charge-ratio, 0) * 0.62);
+      transform: scale(calc(0.76 + var(--charge-ratio, 0) * 0.32));
+      transition: opacity 0.45s ease, transform 0.45s ease;
     }
 
     .heart-card.lit .heart-halo {
@@ -191,17 +197,33 @@
       height: 100%;
       position: relative;
       z-index: 2;
-      transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.7s ease;
+      transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.5s ease;
+    }
+
+    .heart-card.charging .heart-svg {
+      filter: drop-shadow(0 0 18px var(--fam-glow));
+    }
+
+    .heart-base-layer {
+      fill: rgba(255, 255, 255, 0.06);
     }
 
     .heart-fill-layer {
-      opacity: 0.06;
-      transition: opacity 0.75s ease;
+      opacity: 0.96;
+      transition: opacity 0.45s ease;
+    }
+
+    .heart-clip-rect {
+      transition: y 0.45s ease-out, height 0.45s ease-out;
     }
 
     .heart-outline-layer {
-      stroke: rgba(255, 255, 255, 0.25);
-      transition: stroke 0.6s ease;
+      stroke: rgba(255, 255, 255, 0.28);
+      transition: stroke 0.5s ease;
+    }
+
+    .heart-card.charging .heart-outline-layer {
+      stroke: var(--fam-color);
     }
 
     .heart-card.lit .heart-fill-layer {
@@ -224,8 +246,13 @@
       height: 34%;
       color: rgba(255, 255, 255, 0.45);
       opacity: 0.45;
-      transition: opacity 0.6s ease, transform 0.6s ease, filter 0.6s ease;
+      transition: opacity 0.5s ease, transform 0.5s ease, filter 0.5s ease;
       transform: translateY(-4%);
+    }
+
+    .heart-card.charging .heart-emblem {
+      opacity: 0.85;
+      transform: translateY(-10%) scale(0.95);
     }
 
     .heart-card.lit .heart-emblem {
@@ -233,6 +260,31 @@
       opacity: 1;
       transform: translateY(-4%) scale(1.08);
       filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.55));
+    }
+
+    .heart-progress-pct {
+      position: absolute;
+      z-index: 4;
+      bottom: 18%;
+      font-size: clamp(1rem, 1.9vw, 1.65rem);
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      color: #ffffff;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85), 0 0 14px var(--fam-glow);
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      pointer-events: none;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .heart-card.charging .heart-progress-pct {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .heart-card.lit .heart-progress-pct {
+      opacity: 0;
     }
 
     .fam-title {
@@ -257,6 +309,13 @@
       background: rgba(255, 255, 255, 0.05);
       border: 1px solid rgba(255, 255, 255, 0.08);
       transition: all 0.5s ease;
+    }
+
+    .heart-card.charging .fam-state {
+      color: var(--fam-light);
+      background: rgba(255, 255, 255, 0.1);
+      border-color: var(--fam-color);
+      box-shadow: 0 0 12px -4px var(--fam-glow);
     }
 
     .heart-card.lit .fam-state {

@@ -28,6 +28,7 @@
     card.style.setProperty('--fam-glow', fam.glow);
 
     const gradId = `stageGrad_${fam.id}`;
+    const clipId = `stageClip_${fam.id}`;
     card.innerHTML = `
       <div class="fam-banner-wrap">
         <img class="fam-banner" src="${fam.emblemUrl}" alt="${fam.name}圖騰" />
@@ -42,11 +43,16 @@
               <stop offset="45%" stop-color="${fam.primary}" />
               <stop offset="100%" stop-color="${fam.secondary}" />
             </linearGradient>
+            <clipPath id="${clipId}">
+              <rect class="heart-clip-rect" x="0" y="196" width="200" height="0" />
+            </clipPath>
           </defs>
-          <path class="heart-fill-layer" d="${HEART_PATH}" fill="url(#${gradId})" />
+          <path class="heart-base-layer" d="${HEART_PATH}" />
+          <path class="heart-fill-layer" d="${HEART_PATH}" fill="url(#${gradId})" clip-path="url(#${clipId})" />
           <path class="heart-outline-layer" d="${HEART_PATH}" fill="none" stroke-width="5" />
         </svg>
         <div class="heart-emblem">${fam.iconSvg}</div>
+        <div class="heart-progress-pct">0%</div>
       </div>
       <div class="fam-title">${fam.shortName}家族</div>
       <div class="fam-state">等待歌聲點亮…</div>
@@ -212,6 +218,7 @@
 
   // --- State Sync & Transitions ---
   let prevLit = { earth: false, ocean: false, sky: false, treehouse: false };
+  let prevProgress = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
   let prevAllLit = false;
   let initialized = false;
 
@@ -222,19 +229,49 @@
 
     let newlyLitAny = false;
     for (const fam of FAMILIES) {
-      const lit = Boolean(state.families[fam.id]?.lit);
+      const info = state.families[fam.id] || {};
+      const lit = Boolean(info.lit);
+      const pct = lit ? 100 : Math.max(0, Math.min(99, Math.round(Number(info.progress) || 0)));
+      const ratio = pct / 100;
+      const charging = !lit && pct > 0;
+
       const card = cardEls[fam.id];
       card.classList.toggle('lit', lit);
-      card.querySelector('.fam-state').textContent = lit ? '已點亮 ✨' : '等待歌聲點亮…';
+      card.classList.toggle('charging', charging);
+      card.style.setProperty('--charge-ratio', ratio.toFixed(3));
+
+      // Fill SVG heart from bottom (y=184) to top (y=14) proportional to accumulated singing
+      const clipRect = card.querySelector('.heart-clip-rect');
+      if (clipRect) {
+        const fillH = lit ? 196 : Math.round(170 * ratio);
+        const fillY = lit ? 0 : 184 - fillH;
+        clipRect.setAttribute('y', String(fillY));
+        clipRect.setAttribute('height', String(fillH));
+      }
+
+      const pctEl = card.querySelector('.heart-progress-pct');
+      if (pctEl) pctEl.textContent = `${pct}%`;
+
+      card.querySelector('.fam-state').textContent = lit
+        ? '已點亮 ✨'
+        : charging
+        ? `🎶 收集歌聲中 ${pct}%`
+        : '等待歌聲點亮…';
       orbEls[fam.id].classList.toggle('lit', lit);
 
       if (initialized && lit && !prevLit[fam.id]) {
         newlyLitAny = true;
         const rect = card.getBoundingClientRect();
-        spawnBurst(rect.left + rect.width / 2, rect.top + rect.height * 0.42, fam.primary, 48);
-        spawnBurst(rect.left + rect.width / 2, rect.top + rect.height * 0.42, fam.light, 20);
+        spawnBurst(rect.left + rect.width / 2, rect.top + rect.height * 0.48, fam.primary, 48);
+        spawnBurst(rect.left + rect.width / 2, rect.top + rect.height * 0.48, fam.light, 20);
+      } else if (initialized && charging && pct > prevProgress[fam.id]) {
+        // Subtle rising sparkles as children's voices fill the heart
+        const rect = card.getBoundingClientRect();
+        spawnBurst(rect.left + rect.width / 2, rect.top + rect.height * 0.56, fam.light, 8);
       }
+
       prevLit[fam.id] = lit;
+      prevProgress[fam.id] = pct;
     }
 
     if (initialized) {
