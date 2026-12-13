@@ -17,7 +17,7 @@
         `<rect width="240" height="320" fill="${bg}"/>` +
         `<rect x="0" y="0" width="240" height="22" fill="${accent}"/>` +
         `<line x1="0" y1="22" x2="240" y2="22" stroke="#111" stroke-width="2"/>` +
-        `<text x="120" y="64" text-anchor="middle" font-family="Huninn, Hiragino Maru Gothic ProN, PingFang TC, sans-serif" font-size="25" font-weight="400" letter-spacing="8" fill="${textColor}">${title}</text>` +
+        `<text x="120" y="64" text-anchor="middle" font-family="Chiron GoRound TC, Huninn, Hiragino Maru Gothic ProN, PingFang TC, sans-serif" font-size="25" font-weight="700" letter-spacing="8" fill="${textColor}">${title}</text>` +
         artwork +
         `<polyline points="0,224 120,302 240,224" fill="none" stroke="${accent}" stroke-width="8"/>` +
         `<polyline points="0,237 120,315 240,237" fill="none" stroke="${accent}" stroke-width="8"/>` +
