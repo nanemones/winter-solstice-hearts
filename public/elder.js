@@ -53,6 +53,7 @@
   // App state
   let serverState = null;
   let lastRoundId = null;
+  let prevSelectedLit = false;
   let selectedFamilyId = sessionStorage.getItem('solstice_family') || null;
   if (selectedFamilyId && !FAMILY_MAP[selectedFamilyId]) selectedFamilyId = null;
 
@@ -192,6 +193,14 @@
     if (!selectedFamilyId) return;
     const fam = FAMILY_MAP[selectedFamilyId];
     const lit = isSelectedFamilyLit();
+
+    // Also reset local progress if host manually unlit this specific family
+    if (prevSelectedLit && !lit) {
+      accumulatedSec = 0;
+      triggerInFlight = false;
+      lastReportedPct = 0;
+    }
+    prevSelectedLit = lit;
 
     if (lit) {
       setHeartFill(1, true);
