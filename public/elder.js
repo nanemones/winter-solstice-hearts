@@ -71,6 +71,7 @@
   let triggerInFlight = false;
   let lastReportedPct = 0;
   let lastProgressSentAt = 0;
+  let lastCheerSentAt = 0;
   let wakeLock = null;
   let localSensitivityOffset = Number(localStorage.getItem('solstice_local_offset') || 0);
 
@@ -429,6 +430,15 @@
 
       if (accumulatedSec >= cfg.sustainSeconds && !triggerInFlight) {
         triggerFamilyLit();
+      }
+    } else if (selectedFamilyId && isSelectedFamilyLit()) {
+      // Family is already lit: continued singing/cheering pops floating mini-hearts on stage!
+      const cheerCooldownMs = window.SolsticeShared.IS_STATIC_RELAY ? 1800 : 750;
+      if (smoothedDb >= effThreshold && now - lastCheerSentAt >= cheerCooldownMs) {
+        lastCheerSentAt = now;
+        apiPost(`/api/family/${selectedFamilyId}/cheer`, { clientId }).catch(() => {});
+        const fam = FAMILY_MAP[selectedFamilyId];
+        statusText.textContent = `💕 ${fam.name}歌聲持續湧現，小愛心飛出來囉！`;
       }
     }
 

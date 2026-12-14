@@ -24,10 +24,10 @@ const MIME_TYPES = {
 const state = {
   roundId: 1,
   families: {
-    earth: { lit: false, litAt: null, source: null, progress: 0 },
-    ocean: { lit: false, litAt: null, source: null, progress: 0 },
-    sky: { lit: false, litAt: null, source: null, progress: 0 },
-    treehouse: { lit: false, litAt: null, source: null, progress: 0 },
+    earth: { lit: false, litAt: null, source: null, progress: 0, cheerCount: 0 },
+    ocean: { lit: false, litAt: null, source: null, progress: 0, cheerCount: 0 },
+    sky: { lit: false, litAt: null, source: null, progress: 0, cheerCount: 0 },
+    treehouse: { lit: false, litAt: null, source: null, progress: 0, cheerCount: 0 },
   },
   config: {
     thresholdDb: -32,    // Default normal singing volume threshold (dBFS)
@@ -212,8 +212,8 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // POST /api/family/:id/light  or  /api/family/:id/unlight  or  /api/family/:id/progress
-  const familyMatch = pathname.match(/^\/api\/family\/([a-z]+)\/(light|unlight|progress)$/);
+  // POST /api/family/:id/light | unlight | progress | cheer
+  const familyMatch = pathname.match(/^\/api\/family\/([a-z]+)\/(light|unlight|progress|cheer)$/);
   if (familyMatch && method === 'POST') {
     const [, familyId, action] = familyMatch;
     if (!FAMILY_IDS.includes(familyId)) {
@@ -227,6 +227,15 @@ async function handleRequest(req, res) {
     }
 
     const fam = state.families[familyId];
+    if (action === 'cheer') {
+      if (fam.lit) {
+        fam.cheerCount = (fam.cheerCount || 0) + 1;
+        state.updatedAt = Date.now();
+        broadcastState();
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
     if (action === 'progress') {
       if (!fam.lit) {
         const pct = Math.max(0, Math.min(95, Math.round(Number(body.progress) || 0)));
@@ -254,6 +263,7 @@ async function handleRequest(req, res) {
         fam.litAt = null;
         fam.source = null;
         fam.progress = 0;
+        fam.cheerCount = 0;
         state.updatedAt = Date.now();
         broadcastState();
       }
@@ -265,7 +275,7 @@ async function handleRequest(req, res) {
     const now = Date.now();
     for (const id of FAMILY_IDS) {
       if (!state.families[id].lit) {
-        state.families[id] = { lit: true, litAt: now, source: 'host', progress: 100 };
+        state.families[id] = { lit: true, litAt: now, source: 'host', progress: 100, cheerCount: 0 };
       }
     }
     state.updatedAt = now;
@@ -276,7 +286,7 @@ async function handleRequest(req, res) {
   if (pathname === '/api/reset' && method === 'POST') {
     state.roundId += 1;
     for (const id of FAMILY_IDS) {
-      state.families[id] = { lit: false, litAt: null, source: null, progress: 0 };
+      state.families[id] = { lit: false, litAt: null, source: null, progress: 0, cheerCount: 0 };
     }
     state.updatedAt = Date.now();
     broadcastState();

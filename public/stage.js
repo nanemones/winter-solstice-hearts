@@ -119,6 +119,7 @@
 
   const stars = [];
   const particles = [];
+  const miniHearts = [];
 
   function resizeCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -154,6 +155,48 @@
         alpha: 1,
         decay: Math.random() * 0.012 + 0.008,
         color,
+      });
+    }
+  }
+
+  function drawMiniHeart(c, x, y, size, rot, color, alpha) {
+    c.save();
+    c.globalAlpha = alpha;
+    c.translate(x, y);
+    c.rotate(rot);
+    const s = size * 0.5;
+    c.fillStyle = color;
+    c.shadowColor = color;
+    c.shadowBlur = 14;
+    c.beginPath();
+    c.moveTo(0, s * 0.85);
+    c.bezierCurveTo(-s * 1.15, s * 0.15, -s * 1.25, -s * 0.85, -s * 0.52, -s * 0.85);
+    c.bezierCurveTo(-s * 0.18, -s * 0.85, 0, -s * 0.55, 0, -s * 0.34);
+    c.bezierCurveTo(0, -s * 0.55, s * 0.18, -s * 0.85, s * 0.52, -s * 0.85);
+    c.bezierCurveTo(s * 1.25, -s * 0.85, s * 1.15, s * 0.15, 0, s * 0.85);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
+
+  function spawnFloatingHearts(x, y, primaryColor, lightColor, count = 14) {
+    const palette = [primaryColor, lightColor, '#fde68a', '#ffffff'];
+    for (let i = 0; i < count; i++) {
+      const spreadX = (Math.random() - 0.5) * 90;
+      const spreadY = (Math.random() - 0.5) * 40;
+      miniHearts.push({
+        x: x + spreadX,
+        y: y + spreadY,
+        vx: (Math.random() - 0.5) * 2.6,
+        vy: -(Math.random() * 2.8 + 1.8),
+        size: Math.random() * 15 + 12,
+        rot: (Math.random() - 0.5) * 0.45,
+        swayPhase: Math.random() * Math.PI * 2,
+        swaySpeed: Math.random() * 0.08 + 0.04,
+        swayAmp: Math.random() * 1.2 + 0.4,
+        alpha: 1,
+        decay: Math.random() * 0.007 + 0.006,
+        color: palette[Math.floor(Math.random() * palette.length)],
       });
     }
   }
@@ -212,6 +255,23 @@
       ctx.restore();
     }
 
+    // Update & draw floating mini-hearts
+    for (let i = miniHearts.length - 1; i >= 0; i--) {
+      const h = miniHearts[i];
+      h.swayPhase += h.swaySpeed;
+      h.x += h.vx + Math.sin(h.swayPhase) * h.swayAmp;
+      h.y += h.vy;
+      h.vx *= 0.985;
+      h.vy *= 0.994;
+      h.rot += Math.sin(h.swayPhase) * 0.015;
+      h.alpha -= h.decay;
+      if (h.alpha <= 0) {
+        miniHearts.splice(i, 1);
+        continue;
+      }
+      drawMiniHeart(ctx, h.x, h.y, h.size, h.rot, h.color, h.alpha);
+    }
+
     requestAnimationFrame(animateCanvas);
   }
   animateCanvas();
@@ -219,8 +279,15 @@
   // --- State Sync & Transitions ---
   let prevLit = { earth: false, ocean: false, sky: false, treehouse: false };
   let prevProgress = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
+  let prevCheer = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
   let prevAllLit = false;
   let initialized = false;
+
+  function triggerCheerBounce(card) {
+    card.classList.remove('cheer-pop');
+    void card.offsetWidth;
+    card.classList.add('cheer-pop');
+  }
 
   function renderStage(state) {
     progressCount.textContent = `${state.litCount} / ${state.totalCount}`;
@@ -259,19 +326,35 @@
         : '等待歌聲點亮…';
       orbEls[fam.id].classList.toggle('lit', lit);
 
+      const cheer = Number(info.cheerCount) || 0;
+
       if (initialized && lit && !prevLit[fam.id]) {
         newlyLitAny = true;
         const rect = card.getBoundingClientRect();
-        spawnBurst(rect.left + rect.width / 2, rect.top + rect.height * 0.48, fam.primary, 48);
-        spawnBurst(rect.left + rect.width / 2, rect.top + rect.height * 0.48, fam.light, 20);
-      } else if (initialized && charging && pct > prevProgress[fam.id]) {
-        // Subtle rising sparkles as children's voices fill the heart
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height * 0.48;
+        spawnBurst(cx, cy, fam.primary, 48);
+        spawnBurst(cx, cy, fam.light, 20);
+        spawnFloatingHearts(cx, cy, fam.primary, fam.light, 18);
+      } else if (initialized && lit && cheer > prevCheer[fam.id]) {
+        // Continued singing/cheering after lit -> fountain of floating mini-hearts!
         const rect = card.getBoundingClientRect();
-        spawnBurst(rect.left + rect.width / 2, rect.top + rect.height * 0.56, fam.light, 8);
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height * 0.48;
+        spawnFloatingHearts(cx, cy, fam.primary, fam.light, 14);
+        triggerCheerBounce(card);
+      } else if (initialized && charging && pct > prevProgress[fam.id]) {
+        // Subtle rising sparkles & mini-hearts as children's voices fill the heart
+        const rect = card.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height * 0.56;
+        spawnBurst(cx, cy, fam.light, 8);
+        spawnFloatingHearts(cx, cy, fam.primary, fam.light, 6);
       }
 
       prevLit[fam.id] = lit;
       prevProgress[fam.id] = pct;
+      prevCheer[fam.id] = cheer;
     }
 
     if (initialized) {

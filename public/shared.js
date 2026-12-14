@@ -171,10 +171,10 @@
   const relayState = {
     roundId: 1,
     families: {
-      earth: { lit: false, litAt: null, source: null, progress: 0 },
-      ocean: { lit: false, litAt: null, source: null, progress: 0 },
-      sky: { lit: false, litAt: null, source: null, progress: 0 },
-      treehouse: { lit: false, litAt: null, source: null, progress: 0 },
+      earth: { lit: false, litAt: null, source: null, progress: 0, cheerCount: 0 },
+      ocean: { lit: false, litAt: null, source: null, progress: 0, cheerCount: 0 },
+      sky: { lit: false, litAt: null, source: null, progress: 0, cheerCount: 0 },
+      treehouse: { lit: false, litAt: null, source: null, progress: 0, cheerCount: 0 },
     },
     config: { thresholdDb: -32, sustainSeconds: 3.5 },
     updatedAt: Date.now(),
@@ -221,7 +221,7 @@
     }
   }
 
-  function applyRelayEvent(evt) {
+  function applyRelayEvent(evt, isLive = true) {
     if (!evt || typeof evt !== 'object') return;
     if (evt.id && seenEventIds.has(evt.id)) return;
     if (evt.id) seenEventIds.add(evt.id);
@@ -246,6 +246,7 @@
           fam.litAt = null;
           fam.source = null;
           fam.progress = 0;
+          fam.cheerCount = 0;
           relayState.updatedAt = ts;
         }
         break;
@@ -253,7 +254,7 @@
       case 'light-all': {
         for (const id of FAMILY_IDS) {
           if (!relayState.families[id].lit) {
-            relayState.families[id] = { lit: true, litAt: ts, source: 'host', progress: 100 };
+            relayState.families[id] = { lit: true, litAt: ts, source: 'host', progress: 100, cheerCount: 0 };
           }
         }
         relayState.updatedAt = ts;
@@ -262,7 +263,7 @@
       case 'reset': {
         relayState.roundId += 1;
         for (const id of FAMILY_IDS) {
-          relayState.families[id] = { lit: false, litAt: null, source: null, progress: 0 };
+          relayState.families[id] = { lit: false, litAt: null, source: null, progress: 0, cheerCount: 0 };
         }
         relayState.updatedAt = ts;
         break;
@@ -275,6 +276,16 @@
             fam.progress = pct;
             relayState.updatedAt = ts;
           }
+        }
+        break;
+      }
+      case 'cheer': {
+        // Only animate live cheers (ignore old cheers replayed from 12h history)
+        if (!isLive) break;
+        const fam = relayState.families[evt.familyId];
+        if (fam && fam.lit) {
+          fam.cheerCount = (fam.cheerCount || 0) + 1;
+          relayState.updatedAt = ts;
         }
         break;
       }
@@ -327,8 +338,14 @@
     }
 
     // Translate API routes into lightweight relay events
-    const famMatch = url.match(/^\/api\/family\/([a-z]+)\/(light|unlight|progress)$/);
+    const famMatch = url.match(/^\/api\/family\/([a-z]+)\/(light|unlight|progress|cheer)$/);
     if (famMatch) {
+      if (famMatch[2] === 'cheer') {
+        return publishRelayEvent({
+          type: 'cheer',
+          familyId: famMatch[1],
+        });
+      }
       if (famMatch[2] === 'progress') {
         return publishRelayEvent({
           type: 'progress',
@@ -384,12 +401,12 @@
       relayListeners.add(onState);
       onState(getRelayPublicState());
 
-      function handleNtfyFrame(rawData) {
+      function handleNtfyFrame(rawData, isLive) {
         try {
           const outer = JSON.parse(rawData);
           if (outer.event !== 'message' || !outer.message) return;
           const evt = JSON.parse(outer.message);
-          applyRelayEvent(evt);
+          applyRelayEvent(evt, isLive);
           notifyRelayListeners();
         } catch {}
       }
@@ -400,7 +417,7 @@
           if (!res.ok) return;
           const text = await res.text();
           for (const line of text.split('\n')) {
-            if (line.trim()) handleNtfyFrame(line);
+            if (line.trim()) handleNtfyFrame(line, false);
           }
           setConnected(true);
         } catch {}
@@ -413,10 +430,16 @@
           } catch {}
         }
         es = new EventSource(`${RELAY_BASE}/sse?since=12h`);
-        es.addEventListener('open', () => setConnected(true));
+        let sseOpenedAt = Date.now();
+        es.addEventListener('open', () => {
+          sseOpenedAt = Date.now();
+          setConnected(true);
+        });
         es.addEventListener('message', (e) => {
           setConnected(true);
-          handleNtfyFrame(e.data);
+          // Treat initial burst within first 1.2s of SSE open as history replay, live thereafter
+          const isLive = Date.now() - sseOpenedAt > 1200;
+          handleNtfyFrame(e.data, isLive);
         });
         es.addEventListener('error', () => setConnected(false));
       }
