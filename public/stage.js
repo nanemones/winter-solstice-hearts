@@ -110,9 +110,11 @@
     if (soundEnabled) playNote(659.25, 0, 0.4, 0.08);
   });
 
-  // --- Starry Solstice Canvas + Celebration Particles ---
+  // --- Starry Solstice Canvas (background) + Foreground Celebration FX Canvas ---
   const canvas = document.getElementById('skyCanvas');
   const ctx = canvas.getContext('2d');
+  const fxCanvas = document.getElementById('fxCanvas');
+  const fxCtx = fxCanvas ? fxCanvas.getContext('2d') : ctx;
   let W = window.innerWidth;
   let H = window.innerHeight;
   let allLitMode = false;
@@ -128,6 +130,11 @@
     canvas.width = Math.floor(W * dpr);
     canvas.height = Math.floor(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (fxCanvas) {
+      fxCanvas.width = Math.floor(W * dpr);
+      fxCanvas.height = Math.floor(H * dpr);
+      fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
   }
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
@@ -166,8 +173,10 @@
     c.rotate(rot);
     const s = size * 0.5;
     c.fillStyle = color;
+    c.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+    c.lineWidth = Math.max(1.2, size * 0.06);
     c.shadowColor = color;
-    c.shadowBlur = 14;
+    c.shadowBlur = 18;
     c.beginPath();
     c.moveTo(0, s * 0.85);
     c.bezierCurveTo(-s * 1.15, s * 0.15, -s * 1.25, -s * 0.85, -s * 0.52, -s * 0.85);
@@ -176,26 +185,27 @@
     c.bezierCurveTo(s * 1.25, -s * 0.85, s * 1.15, s * 0.15, 0, s * 0.85);
     c.closePath();
     c.fill();
+    c.stroke();
     c.restore();
   }
 
-  function spawnFloatingHearts(x, y, primaryColor, lightColor, count = 14) {
-    const palette = [primaryColor, lightColor, '#fde68a', '#ffffff'];
+  function spawnFloatingHearts(x, y, primaryColor, lightColor, count = 18) {
+    const palette = [primaryColor, primaryColor, lightColor, '#fde68a', '#ff85b3'];
     for (let i = 0; i < count; i++) {
-      const spreadX = (Math.random() - 0.5) * 90;
-      const spreadY = (Math.random() - 0.5) * 40;
+      const spreadX = (Math.random() - 0.5) * 140;
+      const spreadY = (Math.random() - 0.5) * 60;
       miniHearts.push({
         x: x + spreadX,
         y: y + spreadY,
-        vx: (Math.random() - 0.5) * 2.6,
-        vy: -(Math.random() * 2.8 + 1.8),
-        size: Math.random() * 15 + 12,
-        rot: (Math.random() - 0.5) * 0.45,
+        vx: (Math.random() - 0.5) * 3.4,
+        vy: -(Math.random() * 3.6 + 2.4),
+        size: Math.random() * 22 + 18,
+        rot: (Math.random() - 0.5) * 0.55,
         swayPhase: Math.random() * Math.PI * 2,
-        swaySpeed: Math.random() * 0.08 + 0.04,
-        swayAmp: Math.random() * 1.2 + 0.4,
+        swaySpeed: Math.random() * 0.08 + 0.05,
+        swayAmp: Math.random() * 1.5 + 0.6,
         alpha: 1,
-        decay: Math.random() * 0.007 + 0.006,
+        decay: Math.random() * 0.0045 + 0.004,
         color: palette[Math.floor(Math.random() * palette.length)],
       });
     }
@@ -217,8 +227,9 @@
 
   function animateCanvas() {
     ctx.clearRect(0, 0, W, H);
+    if (fxCanvas) fxCtx.clearRect(0, 0, W, H);
 
-    // Twinkling stars
+    // Twinkling stars (background)
     for (const s of stars) {
       s.phase += s.speed;
       const a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(s.phase));
@@ -233,7 +244,7 @@
       spawnLanternSpark();
     }
 
-    // Update & draw particles
+    // Update & draw particles on foreground FX layer
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.x += p.vx;
@@ -244,32 +255,32 @@
         particles.splice(i, 1);
         continue;
       }
-      ctx.save();
-      ctx.globalAlpha = p.alpha;
-      ctx.fillStyle = p.color;
-      ctx.shadowColor = p.color;
-      ctx.shadowBlur = 12;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      fxCtx.save();
+      fxCtx.globalAlpha = p.alpha;
+      fxCtx.fillStyle = p.color;
+      fxCtx.shadowColor = p.color;
+      fxCtx.shadowBlur = 12;
+      fxCtx.beginPath();
+      fxCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      fxCtx.fill();
+      fxCtx.restore();
     }
 
-    // Update & draw floating mini-hearts
+    // Update & draw floating mini-hearts IN FRONT of the big hearts!
     for (let i = miniHearts.length - 1; i >= 0; i--) {
       const h = miniHearts[i];
       h.swayPhase += h.swaySpeed;
       h.x += h.vx + Math.sin(h.swayPhase) * h.swayAmp;
       h.y += h.vy;
       h.vx *= 0.985;
-      h.vy *= 0.994;
-      h.rot += Math.sin(h.swayPhase) * 0.015;
+      h.vy *= 0.995;
+      h.rot += Math.sin(h.swayPhase) * 0.018;
       h.alpha -= h.decay;
       if (h.alpha <= 0) {
         miniHearts.splice(i, 1);
         continue;
       }
-      drawMiniHeart(ctx, h.x, h.y, h.size, h.rot, h.color, h.alpha);
+      drawMiniHeart(fxCtx, h.x, h.y, h.size, h.rot, h.color, h.alpha);
     }
 
     requestAnimationFrame(animateCanvas);
@@ -337,11 +348,11 @@
         spawnBurst(cx, cy, fam.light, 20);
         spawnFloatingHearts(cx, cy, fam.primary, fam.light, 18);
       } else if (initialized && lit && cheer > prevCheer[fam.id]) {
-        // Continued singing/cheering after lit -> fountain of floating mini-hearts!
+        // Continued singing/cheering after lit -> vivid fountain of floating mini-hearts in front!
         const rect = card.getBoundingClientRect();
         const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height * 0.48;
-        spawnFloatingHearts(cx, cy, fam.primary, fam.light, 14);
+        const cy = rect.top + rect.height * 0.44;
+        spawnFloatingHearts(cx, cy, fam.primary, fam.light, 18);
         triggerCheerBounce(card);
       } else if (initialized && charging && pct > prevProgress[fam.id]) {
         // Subtle rising sparkles & mini-hearts as children's voices fill the heart

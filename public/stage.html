@@ -26,6 +26,15 @@
       pointer-events: none;
     }
 
+    #fxCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 5;
+      pointer-events: none;
+    }
+
     .solstice-glow {
       position: fixed;
       inset: -10%;
@@ -520,6 +529,7 @@
 <body>
   <canvas id="skyCanvas"></canvas>
   <div class="solstice-glow"></div>
+  <canvas id="fxCanvas"></canvas>
 
   <main class="stage-shell">
     <header class="stage-header">
@@ -557,9 +567,9 @@
     </div>
   </div>
 
-  <script src="./qrcode.js?v=20261214"></script>
-  <script src="./shared.js?v=20261214"></script>
-  <script src="./mist.js?v=20261214"></script>
-  <script src="./stage.js?v=20261214"></script>
+  <script src="./qrcode.js?v=20261214b"></script>
+  <script src="./shared.js?v=20261214b"></script>
+  <script src="./mist.js?v=20261214b"></script>
+  <script src="./stage.js?v=20261214b"></script>
 </body>
 </html>
