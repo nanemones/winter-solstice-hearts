@@ -123,6 +123,15 @@
   const particles = [];
   const miniHearts = [];
 
+  // State tracking (declared before animateCanvas so fountain loop can read safely)
+  let prevLit = { earth: false, ocean: false, sky: false, treehouse: false };
+  let prevProgress = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
+  let prevCheer = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
+  const cheerActiveUntil = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
+  const lastFountainEmit = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
+  let prevAllLit = false;
+  let initialized = false;
+
   function resizeCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = window.innerWidth;
@@ -321,15 +330,6 @@
     requestAnimationFrame(animateCanvas);
   }
   animateCanvas();
-
-  // --- State Sync & Transitions ---
-  let prevLit = { earth: false, ocean: false, sky: false, treehouse: false };
-  let prevProgress = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
-  let prevCheer = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
-  const cheerActiveUntil = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
-  const lastFountainEmit = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
-  let prevAllLit = false;
-  let initialized = false;
 
   function triggerCheerBounce(card) {
     card.classList.remove('cheer-pop');
