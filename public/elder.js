@@ -383,6 +383,8 @@
   async function triggerFamilyLit() {
     if (!selectedFamilyId || triggerInFlight) return;
     triggerInFlight = true;
+    // Wait at least 1.6s after lighting up before sending the first post-lit cheer
+    lastCheerSentAt = performance.now();
     try {
       if (navigator.vibrate) navigator.vibrate([100, 60, 180]);
       const updated = await apiPost(`/api/family/${selectedFamilyId}/light`, { source: 'elder' });

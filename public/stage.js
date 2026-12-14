@@ -149,8 +149,9 @@
     });
   }
 
-  function spawnBurst(x, y, color, count = 42) {
+  function spawnBurst(x, y, color, count = 24) {
     for (let i = 0; i < count; i++) {
+      if (particles.length >= 60) particles.shift();
       const angle = Math.random() * Math.PI * 2;
       const speed = Math.random() * 4.2 + 1.2;
       particles.push({
@@ -166,47 +167,55 @@
     }
   }
 
-  function drawMiniHeart(c, x, y, size, rot, color, alpha) {
-    c.save();
-    c.globalAlpha = alpha;
-    c.translate(x, y);
-    c.rotate(rot);
-    const s = size * 0.5;
-    c.fillStyle = color;
-    c.strokeStyle = 'rgba(255, 255, 255, 0.78)';
-    c.lineWidth = Math.max(1.2, size * 0.06);
-    c.shadowColor = color;
-    c.shadowBlur = 18;
-    c.beginPath();
-    c.moveTo(0, s * 0.85);
-    c.bezierCurveTo(-s * 1.15, s * 0.15, -s * 1.25, -s * 0.85, -s * 0.52, -s * 0.85);
-    c.bezierCurveTo(-s * 0.18, -s * 0.85, 0, -s * 0.55, 0, -s * 0.34);
-    c.bezierCurveTo(0, -s * 0.55, s * 0.18, -s * 0.85, s * 0.52, -s * 0.85);
-    c.bezierCurveTo(s * 1.25, -s * 0.85, s * 1.15, s * 0.15, 0, s * 0.85);
-    c.closePath();
-    c.fill();
-    c.stroke();
-    c.restore();
+  // Pre-render mini-heart sprites once offscreen (zero per-frame shadowBlur -> locked 60fps!)
+  const heartSpriteCache = new Map();
+  function getHeartSprite(color) {
+    if (heartSpriteCache.has(color)) return heartSpriteCache.get(color);
+    const dim = 72;
+    const c = document.createElement('canvas');
+    c.width = dim;
+    c.height = dim;
+    const g = c.getContext('2d');
+    g.translate(dim * 0.5, dim * 0.52);
+    const s = 22;
+    g.shadowColor = color;
+    g.shadowBlur = 10;
+    g.fillStyle = color;
+    g.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(0, s * 0.85);
+    g.bezierCurveTo(-s * 1.15, s * 0.15, -s * 1.25, -s * 0.85, -s * 0.52, -s * 0.85);
+    g.bezierCurveTo(-s * 0.18, -s * 0.85, 0, -s * 0.55, 0, -s * 0.34);
+    g.bezierCurveTo(0, -s * 0.55, s * 0.18, -s * 0.85, s * 0.52, -s * 0.85);
+    g.bezierCurveTo(s * 1.25, -s * 0.85, s * 1.15, s * 0.15, 0, s * 0.85);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    heartSpriteCache.set(color, c);
+    return c;
   }
 
-  function spawnFloatingHearts(x, y, primaryColor, lightColor, count = 18) {
+  function spawnFloatingHearts(x, y, primaryColor, lightColor, count = 9) {
     const palette = [primaryColor, primaryColor, lightColor, '#fde68a', '#ff85b3'];
     for (let i = 0; i < count; i++) {
-      const spreadX = (Math.random() - 0.5) * 140;
-      const spreadY = (Math.random() - 0.5) * 60;
+      if (miniHearts.length >= 40) miniHearts.shift();
+      const spreadX = (Math.random() - 0.5) * 120;
+      const spreadY = (Math.random() - 0.5) * 40;
+      const color = palette[Math.floor(Math.random() * palette.length)];
       miniHearts.push({
         x: x + spreadX,
         y: y + spreadY,
-        vx: (Math.random() - 0.5) * 3.4,
-        vy: -(Math.random() * 3.6 + 2.4),
-        size: Math.random() * 22 + 18,
-        rot: (Math.random() - 0.5) * 0.55,
+        vx: (Math.random() - 0.5) * 2.8,
+        vy: -(Math.random() * 3.2 + 2.2),
+        size: Math.random() * 18 + 22,
+        rot: (Math.random() - 0.5) * 0.5,
         swayPhase: Math.random() * Math.PI * 2,
-        swaySpeed: Math.random() * 0.08 + 0.05,
-        swayAmp: Math.random() * 1.5 + 0.6,
+        swaySpeed: Math.random() * 0.07 + 0.04,
+        swayAmp: Math.random() * 1.3 + 0.5,
         alpha: 1,
-        decay: Math.random() * 0.0045 + 0.004,
-        color: palette[Math.floor(Math.random() * palette.length)],
+        decay: Math.random() * 0.0055 + 0.005,
+        sprite: getHeartSprite(color),
       });
     }
   }
@@ -244,7 +253,7 @@
       spawnLanternSpark();
     }
 
-    // Update & draw particles on foreground FX layer
+    // Update & draw particles on foreground FX layer (no shadowBlur for smooth 60fps)
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.x += p.vx;
@@ -255,18 +264,38 @@
         particles.splice(i, 1);
         continue;
       }
-      fxCtx.save();
-      fxCtx.globalAlpha = p.alpha;
+      fxCtx.globalAlpha = p.alpha * 0.35;
       fxCtx.fillStyle = p.color;
-      fxCtx.shadowColor = p.color;
-      fxCtx.shadowBlur = 12;
+      fxCtx.beginPath();
+      fxCtx.arc(p.x, p.y, p.r * 2.1, 0, Math.PI * 2);
+      fxCtx.fill();
+
+      fxCtx.globalAlpha = p.alpha;
       fxCtx.beginPath();
       fxCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       fxCtx.fill();
-      fxCtx.restore();
     }
 
-    // Update & draw floating mini-hearts IN FRONT of the big hearts!
+    // Continuous smooth mini-heart fountain while a lit family keeps singing
+    const nowMs = performance.now();
+    for (const fam of FAMILIES) {
+      if (prevLit[fam.id] && nowMs < cheerActiveUntil[fam.id] && nowMs - lastFountainEmit[fam.id] >= 145) {
+        lastFountainEmit[fam.id] = nowMs;
+        const card = cardEls[fam.id];
+        if (card) {
+          const rect = card.getBoundingClientRect();
+          spawnFloatingHearts(
+            rect.left + rect.width / 2,
+            rect.top + rect.height * 0.44,
+            fam.primary,
+            fam.light,
+            1
+          );
+        }
+      }
+    }
+
+    // Update & draw pre-rendered floating mini-hearts IN FRONT of the big hearts
     for (let i = miniHearts.length - 1; i >= 0; i--) {
       const h = miniHearts[i];
       h.swayPhase += h.swaySpeed;
@@ -280,8 +309,14 @@
         miniHearts.splice(i, 1);
         continue;
       }
-      drawMiniHeart(fxCtx, h.x, h.y, h.size, h.rot, h.color, h.alpha);
+      fxCtx.save();
+      fxCtx.globalAlpha = h.alpha;
+      fxCtx.translate(h.x, h.y);
+      fxCtx.rotate(h.rot);
+      fxCtx.drawImage(h.sprite, -h.size * 0.5, -h.size * 0.5, h.size, h.size);
+      fxCtx.restore();
     }
+    fxCtx.globalAlpha = 1;
 
     requestAnimationFrame(animateCanvas);
   }
@@ -291,6 +326,8 @@
   let prevLit = { earth: false, ocean: false, sky: false, treehouse: false };
   let prevProgress = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
   let prevCheer = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
+  const cheerActiveUntil = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
+  const lastFountainEmit = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
   let prevAllLit = false;
   let initialized = false;
 
@@ -339,28 +376,27 @@
 
       const cheer = Number(info.cheerCount) || 0;
 
+      if (!lit) cheerActiveUntil[fam.id] = 0;
+
       if (initialized && lit && !prevLit[fam.id]) {
         newlyLitAny = true;
         const rect = card.getBoundingClientRect();
         const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height * 0.48;
-        spawnBurst(cx, cy, fam.primary, 48);
-        spawnBurst(cx, cy, fam.light, 20);
-        spawnFloatingHearts(cx, cy, fam.primary, fam.light, 18);
+        spawnBurst(cx, cy, fam.primary, 28);
+        spawnBurst(cx, cy, fam.light, 12);
       } else if (initialized && lit && cheer > prevCheer[fam.id]) {
-        // Continued singing/cheering after lit -> vivid fountain of floating mini-hearts in front!
+        // ONLY after heart is 100% lit + continued voice -> sustain continuous mini-heart fountain!
+        cheerActiveUntil[fam.id] = performance.now() + 2200;
         const rect = card.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height * 0.44;
-        spawnFloatingHearts(cx, cy, fam.primary, fam.light, 18);
+        spawnFloatingHearts(rect.left + rect.width / 2, rect.top + rect.height * 0.44, fam.primary, fam.light, 3);
         triggerCheerBounce(card);
       } else if (initialized && charging && pct > prevProgress[fam.id]) {
-        // Subtle rising sparkles & mini-hearts as children's voices fill the heart
+        // Light sparkles only during charging (no mini-hearts until 100% lit)
         const rect = card.getBoundingClientRect();
         const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height * 0.56;
-        spawnBurst(cx, cy, fam.light, 8);
-        spawnFloatingHearts(cx, cy, fam.primary, fam.light, 6);
+        spawnBurst(cx, cy, fam.light, 6);
       }
 
       prevLit[fam.id] = lit;
