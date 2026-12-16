@@ -319,6 +319,70 @@
       transition: color 0.5s ease, text-shadow 0.5s ease;
     }
 
+    /* Live Mic Volume Meter under each heart */
+    .stage-meter {
+      width: 82%;
+      max-width: 220px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      opacity: 0.45;
+      transition: opacity 0.35s ease;
+    }
+
+    .stage-meter.mic-on {
+      opacity: 1;
+    }
+
+    .stage-meter-track {
+      position: relative;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+
+    .stage-meter-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.55), var(--fam-color));
+      transition: width 160ms linear, box-shadow 200ms ease;
+    }
+
+    .stage-meter.above .stage-meter-fill {
+      background: linear-gradient(90deg, var(--fam-color), var(--fam-light), #fde68a);
+      box-shadow: 0 0 12px var(--fam-glow);
+    }
+
+    .stage-meter-threshold {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2.5px;
+      background: rgba(255, 255, 255, 0.85);
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+
+    .stage-meter-label {
+      font-size: clamp(0.72rem, 1vw, 0.86rem);
+      font-weight: 700;
+      color: var(--text-muted);
+      text-align: center;
+      letter-spacing: 0.04em;
+    }
+
+    .stage-meter.mic-on .stage-meter-label {
+      color: #cbd5e1;
+    }
+
+    .stage-meter.above .stage-meter-label {
+      color: var(--fam-light);
+      text-shadow: 0 0 10px var(--fam-glow);
+    }
+
     .heart-card.lit .fam-title {
       color: #ffffff;
       text-shadow: 0 0 18px var(--fam-glow);
@@ -566,9 +630,9 @@
     </div>
   </div>
 
-  <script src="./qrcode.js?v=20261214d"></script>
-  <script src="./shared.js?v=20261214d"></script>
-  <script src="./mist.js?v=20261214d"></script>
-  <script src="./stage.js?v=20261214d"></script>
+  <script src="./qrcode.js?v=20261216"></script>
+  <script src="./shared.js?v=20261216"></script>
+  <script src="./mist.js?v=20261216"></script>
+  <script src="./stage.js?v=20261216"></script>
 </body>
 </html>

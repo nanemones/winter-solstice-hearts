@@ -518,6 +518,241 @@
     };
   }
 
+  // --- Ephemeral Real-Time Live Mic Meter Channel (0..100 loudness only, zero audio) ---
+  function encodeVarLen(len) {
+    const out = [];
+    let x = len;
+    do {
+      let d = x & 0x7f;
+      x >>>= 7;
+      if (x > 0) d |= 0x80;
+      out.push(d);
+    } while (x > 0);
+    return out;
+  }
+
+  function encodeMqttStr(str) {
+    const b = new TextEncoder().encode(str);
+    const out = new Uint8Array(2 + b.length);
+    out[0] = (b.length >>> 8) & 0xff;
+    out[1] = b.length & 0xff;
+    out.set(b, 2);
+    return out;
+  }
+
+  function createLiveMeterChannel(onLevels) {
+    const MQTT_URL = 'wss://broker.emqx.io:8084/mqtt';
+    const TOPIC = `heping-ws2026/${RELAY_ROOM}/meter`;
+    const activeMeters = new Map(); // `${familyId}:${clientId}` -> { familyId, pct, thresholdPct, above, micOn, ts }
+    const METER_TTL_MS = 2600;
+    let ws = null;
+    let ready = false;
+    let closed = false;
+    let pingTimer = null;
+    let reconnectTimer = null;
+    let expireTimer = null;
+    let localEs = null;
+
+    function computeSnapshot() {
+      const now = Date.now();
+      const out = {
+        earth: { pct: 0, thresholdPct: 55, above: false, micOn: false },
+        ocean: { pct: 0, thresholdPct: 55, above: false, micOn: false },
+        sky: { pct: 0, thresholdPct: 55, above: false, micOn: false },
+        treehouse: { pct: 0, thresholdPct: 55, above: false, micOn: false },
+      };
+      for (const [k, info] of activeMeters.entries()) {
+        if (now - info.ts > METER_TTL_MS || !info.micOn) {
+          activeMeters.delete(k);
+          continue;
+        }
+        const slot = out[info.familyId];
+        if (!slot) continue;
+        slot.micOn = true;
+        if (info.pct >= slot.pct) {
+          slot.pct = info.pct;
+          slot.thresholdPct = info.thresholdPct;
+        }
+        if (info.above) slot.above = true;
+      }
+      return out;
+    }
+
+    function emitLevels() {
+      if (onLevels) onLevels(computeSnapshot());
+    }
+
+    function ingestSample(msg) {
+      if (!msg || !FAMILY_MAP[msg.familyId]) return;
+      const key = `${msg.familyId}:${msg.clientId || 'anon'}`;
+      if (!msg.micOn) {
+        activeMeters.delete(key);
+      } else {
+        activeMeters.set(key, {
+          familyId: msg.familyId,
+          pct: Math.max(0, Math.min(100, Math.round(Number(msg.pct) || 0))),
+          thresholdPct: Math.max(5, Math.min(95, Math.round(Number(msg.thresholdPct) || 55))),
+          above: Boolean(msg.above),
+          micOn: true,
+          ts: Date.now(),
+        });
+      }
+      emitLevels();
+    }
+
+    function sendConnect() {
+      const cid = encodeMqttStr('hp_' + Math.random().toString(36).slice(2, 10));
+      const vh = [0x00, 0x04, 0x4d, 0x51, 0x54, 0x54, 0x04, 0x02, 0x00, 0x3c]; // MQTT 3.1.1, clean, 60s keepalive
+      const rem = encodeVarLen(vh.length + cid.length);
+      const pkt = new Uint8Array(1 + rem.length + vh.length + cid.length);
+      let o = 0;
+      pkt[o++] = 0x10;
+      pkt.set(rem, o); o += rem.length;
+      pkt.set(vh, o); o += vh.length;
+      pkt.set(cid, o);
+      ws.send(pkt);
+    }
+
+    function sendSubscribe() {
+      const topicBuf = encodeMqttStr(TOPIC);
+      const bodyLen = 2 + topicBuf.length + 1;
+      const rem = encodeVarLen(bodyLen);
+      const pkt = new Uint8Array(1 + rem.length + bodyLen);
+      let o = 0;
+      pkt[o++] = 0x82;
+      pkt.set(rem, o); o += rem.length;
+      pkt[o++] = 0x00;
+      pkt[o++] = 0x01;
+      pkt.set(topicBuf, o); o += topicBuf.length;
+      pkt[o] = 0x00; // QoS 0
+      ws.send(pkt);
+    }
+
+    function sendPublish(obj) {
+      if (!ws || !ready || ws.readyState !== WebSocket.OPEN) return;
+      const topicBuf = encodeMqttStr(TOPIC);
+      const payloadBuf = new TextEncoder().encode(JSON.stringify(obj));
+      const rem = encodeVarLen(topicBuf.length + payloadBuf.length);
+      const pkt = new Uint8Array(1 + rem.length + topicBuf.length + payloadBuf.length);
+      let o = 0;
+      pkt[o++] = 0x30; // PUBLISH QoS 0
+      pkt.set(rem, o); o += rem.length;
+      pkt.set(topicBuf, o); o += topicBuf.length;
+      pkt.set(payloadBuf, o);
+      try {
+        ws.send(pkt);
+      } catch {}
+    }
+
+    function handleIncomingBytes(buf) {
+      const b = new Uint8Array(buf);
+      let idx = 0;
+      while (idx < b.length) {
+        const type = b[idx] >>> 4;
+        let mult = 1;
+        let remLen = 0;
+        let pos = idx + 1;
+        while (pos < b.length) {
+          const byte = b[pos++];
+          remLen += (byte & 0x7f) * mult;
+          if ((byte & 0x80) === 0) break;
+          mult *= 128;
+        }
+        const pktEnd = pos + remLen;
+        if (pktEnd > b.length) break;
+
+        if (type === 2) {
+          // CONNACK
+          ready = true;
+          if (onLevels) sendSubscribe();
+        } else if (type === 3) {
+          // PUBLISH
+          const tLen = (b[pos] << 8) | b[pos + 1];
+          const qos = (b[idx] >>> 1) & 0x03;
+          const payloadStart = pos + 2 + tLen + (qos > 0 ? 2 : 0);
+          if (payloadStart <= pktEnd) {
+            try {
+              const txt = new TextDecoder().decode(b.subarray(payloadStart, pktEnd));
+              ingestSample(JSON.parse(txt));
+            } catch {}
+          }
+        }
+        idx = pktEnd;
+      }
+    }
+
+    function connectMqtt() {
+      if (closed) return;
+      ready = false;
+      try {
+        ws = new WebSocket(MQTT_URL, 'mqtt');
+        ws.binaryType = 'arraybuffer';
+      } catch {
+        reconnectTimer = setTimeout(connectMqtt, 3000);
+        return;
+      }
+      ws.onopen = () => sendConnect();
+      ws.onmessage = (e) => {
+        if (e.data instanceof ArrayBuffer) handleIncomingBytes(e.data);
+      };
+      ws.onclose = () => {
+        ready = false;
+        if (!closed) reconnectTimer = setTimeout(connectMqtt, 2500);
+      };
+      ws.onerror = () => {
+        try {
+          ws.close();
+        } catch {}
+      };
+    }
+
+    if (IS_STATIC_RELAY) {
+      connectMqtt();
+      pingTimer = setInterval(() => {
+        if (ws && ready && ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send(new Uint8Array([0xc0, 0x00])); // PINGREQ
+          } catch {}
+        }
+      }, 30_000);
+    } else if (onLevels) {
+      localEs = new EventSource('/api/events');
+      localEs.addEventListener('level', (e) => {
+        try {
+          ingestSample(JSON.parse(e.data));
+        } catch {}
+      });
+    }
+
+    if (onLevels) {
+      expireTimer = setInterval(() => {
+        if (activeMeters.size > 0) emitLevels();
+      }, 600);
+    }
+
+    return {
+      publishLevel(sample) {
+        if (IS_STATIC_RELAY) {
+          sendPublish(sample);
+        } else {
+          fetch(`/api/family/${sample.familyId}/level`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(sample),
+          }).catch(() => {});
+        }
+      },
+      close() {
+        closed = true;
+        clearInterval(pingTimer);
+        clearTimeout(reconnectTimer);
+        clearInterval(expireTimer);
+        if (ws) try { ws.close(); } catch {}
+        if (localEs) try { localEs.close(); } catch {}
+      },
+    };
+  }
+
   function formatTime(ts) {
     if (!ts) return '';
     const d = new Date(ts);
@@ -532,6 +767,7 @@
     getElderEntryUrl,
     apiPost,
     createStateClient,
+    createLiveMeterChannel,
     formatTime,
   };
 })(window);

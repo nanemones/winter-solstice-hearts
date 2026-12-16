@@ -212,8 +212,8 @@ async function handleRequest(req, res) {
     return;
   }
 
-  // POST /api/family/:id/light | unlight | progress | cheer
-  const familyMatch = pathname.match(/^\/api\/family\/([a-z]+)\/(light|unlight|progress|cheer)$/);
+  // POST /api/family/:id/light | unlight | progress | cheer | level
+  const familyMatch = pathname.match(/^\/api\/family\/([a-z]+)\/(light|unlight|progress|cheer|level)$/);
   if (familyMatch && method === 'POST') {
     const [, familyId, action] = familyMatch;
     if (!FAMILY_IDS.includes(familyId)) {
@@ -224,6 +224,25 @@ async function handleRequest(req, res) {
       body = await readJsonBody(req);
     } catch {
       return sendJson(res, 400, { error: 'Invalid JSON body' });
+    }
+
+    if (action === 'level') {
+      const payload = `event: level\ndata: ${JSON.stringify({
+        familyId,
+        clientId: typeof body.clientId === 'string' ? body.clientId.slice(0, 64) : 'anon',
+        pct: Math.max(0, Math.min(100, Math.round(Number(body.pct) || 0))),
+        thresholdPct: Math.max(5, Math.min(95, Math.round(Number(body.thresholdPct) || 55))),
+        above: Boolean(body.above),
+        micOn: Boolean(body.micOn),
+      })}\n\n`;
+      for (const clientRes of sseClients) {
+        try {
+          clientRes.write(payload);
+        } catch {
+          sseClients.delete(clientRes);
+        }
+      }
+      return sendJson(res, 200, { ok: true });
     }
 
     const fam = state.families[familyId];

@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const { HEART_PATH, FAMILIES, createStateClient } = window.SolsticeShared;
+  const { HEART_PATH, FAMILIES, createStateClient, createLiveMeterChannel } = window.SolsticeShared;
 
   const heartsGrid = document.getElementById('heartsGrid');
   const progressCount = document.getElementById('progressCount');
@@ -53,6 +53,13 @@
         </svg>
         <div class="heart-emblem">${fam.iconSvg}</div>
         <div class="heart-progress-pct">0%</div>
+      </div>
+      <div class="stage-meter" aria-label="${fam.name}即時收音狀況">
+        <div class="stage-meter-track">
+          <div class="stage-meter-fill"></div>
+          <div class="stage-meter-threshold" style="left: 55%;"></div>
+        </div>
+        <div class="stage-meter-label">🎤 等待收音</div>
       </div>
       <div class="fam-title">${fam.shortName}家族</div>
       <div class="fam-state">等待歌聲點亮…</div>
@@ -418,6 +425,31 @@
   }
 
   createStateClient(renderStage);
+
+  // Real-time live mic volume meters under each family heart
+  function renderMeters(levels) {
+    for (const fam of FAMILIES) {
+      const card = cardEls[fam.id];
+      const info = levels[fam.id];
+      if (!card || !info) continue;
+      const meter = card.querySelector('.stage-meter');
+      const fill = card.querySelector('.stage-meter-fill');
+      const thresh = card.querySelector('.stage-meter-threshold');
+      const label = card.querySelector('.stage-meter-label');
+      if (!meter || !fill || !thresh || !label) continue;
+
+      meter.classList.toggle('mic-on', Boolean(info.micOn));
+      meter.classList.toggle('above', Boolean(info.micOn && info.above));
+      fill.style.width = `${info.micOn ? info.pct : 0}%`;
+      thresh.style.left = `${info.thresholdPct}%`;
+      label.textContent = !info.micOn
+        ? '🎤 等待收音'
+        : info.above
+        ? '🎶 收音達標中！'
+        : '🎤 收音中';
+    }
+  }
+  createLiveMeterChannel(renderMeters);
 
   // --- Fullscreen & QR Modal ---
   function toggleFullscreen() {

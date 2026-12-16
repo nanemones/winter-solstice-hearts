@@ -1,7 +1,8 @@
 (function () {
   'use strict';
 
-  const { HEART_PATH, FAMILIES, FAMILY_MAP, apiPost, createStateClient } = window.SolsticeShared;
+  const { HEART_PATH, FAMILIES, FAMILY_MAP, apiPost, createStateClient, createLiveMeterChannel } = window.SolsticeShared;
+  const liveMeter = createLiveMeterChannel(null);
 
   // Persistent anonymous client id for online elder count (no PII, no audio)
   const clientId =
@@ -72,6 +73,7 @@
   let lastReportedPct = 0;
   let lastProgressSentAt = 0;
   let lastCheerSentAt = 0;
+  let lastLevelSentAt = 0;
   let wakeLock = null;
   let localSensitivityOffset = Number(localStorage.getItem('solstice_local_offset') || 0);
 
@@ -141,6 +143,9 @@
 
   function selectFamily(id) {
     if (!FAMILY_MAP[id]) return;
+    if (selectedFamilyId && selectedFamilyId !== id && micActive) {
+      liveMeter.publishLevel({ familyId: selectedFamilyId, clientId, pct: 0, thresholdPct: 55, above: false, micOn: false });
+    }
     selectedFamilyId = id;
     sessionStorage.setItem('solstice_family', id);
     accumulatedSec = 0;
@@ -350,6 +355,9 @@
     }
     analyser = null;
     accumulatedSec = 0;
+    if (selectedFamilyId) {
+      liveMeter.publishLevel({ familyId: selectedFamilyId, clientId, pct: 0, thresholdPct: 55, above: false, micOn: false });
+    }
     releaseWakeLock();
     micToggleBtn.classList.remove('active');
     micToggleBtn.textContent = '🎤 開啟手機麥克風';
@@ -408,6 +416,19 @@
     const pct = dbToPercent(smoothedDb);
     meterFill.style.width = `${pct.toFixed(1)}%`;
     dbReadout.textContent = `${Math.round(smoothedDb)} dB｜門檻 ${effThreshold} dB`;
+
+    // Publish lightweight real-time loudness (0..100, zero audio) for stage heart meter
+    if (selectedFamilyId && now - lastLevelSentAt >= 200) {
+      lastLevelSentAt = now;
+      liveMeter.publishLevel({
+        familyId: selectedFamilyId,
+        clientId,
+        pct: Math.round(pct),
+        thresholdPct: Math.round(dbToPercent(effThreshold)),
+        above: smoothedDb >= effThreshold,
+        micOn: true,
+      });
+    }
 
     if (selectedFamilyId && !isSelectedFamilyLit()) {
       const cfg = getConfig();
