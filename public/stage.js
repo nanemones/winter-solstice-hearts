@@ -62,7 +62,7 @@
         <div class="stage-meter-label">🎤 等待收音</div>
       </div>
       <div class="fam-title">${fam.shortName}家族</div>
-      <div class="fam-state">等待歌聲點亮…</div>
+      <div class="fam-state">等待點亮</div>
     `;
     heartsGrid.appendChild(card);
     cardEls[fam.id] = card;
@@ -378,7 +378,7 @@
         ? '已點亮 ✨'
         : charging
         ? `🎶 收集歌聲中 ${pct}%`
-        : '等待歌聲點亮…';
+        : '等待點亮';
       orbEls[fam.id].classList.toggle('lit', lit);
 
       const cheer = Number(info.cheerCount) || 0;
