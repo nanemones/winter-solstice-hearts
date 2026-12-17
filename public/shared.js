@@ -151,14 +151,13 @@
   const FAMILY_IDS = FAMILIES.map((f) => f.id);
   const FAMILY_MAP = Object.fromEntries(FAMILIES.map((f) => [f.id, f]));
 
-  // Detect static hosting (e.g. GitHub Pages) vs Node/Bun backend server
+  // Detect static hosting (GitHub Pages) vs Node/Bun backend server
   const params = new URLSearchParams(window.location.search);
   const IS_STATIC_RELAY =
     window.location.hostname.endsWith('github.io') ||
     params.get('mode') === 'static';
 
   const RELAY_ROOM = (params.get('room') || 'heping-ws2026-hearts-9872b289').replace(/[^a-zA-Z0-9_-]/g, '');
-  const RELAY_BASE = `https://ntfy.sh/${RELAY_ROOM}`;
 
   function getElderEntryUrl() {
     const u = new URL('./', window.location.href);
@@ -167,7 +166,217 @@
     return u.href;
   }
 
-  // --- Static Relay Event-Sourced State Engine (only state events, zero audio) ---
+  // --- Minimal Zero-Dependency MQTT 3.1.1 over WSS Client (Unlimited, <50ms, Retained State) ---
+  function encodeVarLen(len) {
+    const out = [];
+    let x = len;
+    do {
+      let d = x & 0x7f;
+      x >>>= 7;
+      if (x > 0) d |= 0x80;
+      out.push(d);
+    } while (x > 0);
+    return out;
+  }
+
+  function encodeMqttStr(str) {
+    const b = new TextEncoder().encode(str);
+    const out = new Uint8Array(2 + b.length);
+    out[0] = (b.length >>> 8) & 0xff;
+    out[1] = b.length & 0xff;
+    out.set(b, 2);
+    return out;
+  }
+
+  const MQTT_URL = 'wss://broker.emqx.io:8084/mqtt';
+  const TOPIC_EVENTS = `heping-ws2026/${RELAY_ROOM}/events`;
+  const TOPIC_STATE = `heping-ws2026/${RELAY_ROOM}/state`;
+  const TOPIC_METER = `heping-ws2026/${RELAY_ROOM}/meter`;
+
+  const mqttBus = (() => {
+    let ws = null;
+    let ready = false;
+    let started = false;
+    let pingTimer = null;
+    let reconnectTimer = null;
+    let subId = 1;
+    const subscribedTopics = new Set();
+    const topicHandlers = new Map(); // topic -> Set(fn)
+    const connHandlers = new Set();
+    const outQueue = []; // { topic, payloadStr, retain }
+
+    function notifyConn(val) {
+      for (const fn of connHandlers) {
+        try { fn(val); } catch {}
+      }
+    }
+
+    function sendPacket(pkt) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        try { ws.send(pkt); } catch {}
+      }
+    }
+
+    function sendConnect() {
+      const cid = encodeMqttStr('hp_' + Math.random().toString(36).slice(2, 10));
+      const vh = [0x00, 0x04, 0x4d, 0x51, 0x54, 0x54, 0x04, 0x02, 0x00, 0x3c];
+      const rem = encodeVarLen(vh.length + cid.length);
+      const pkt = new Uint8Array(1 + rem.length + vh.length + cid.length);
+      let o = 0;
+      pkt[o++] = 0x10;
+      pkt.set(rem, o); o += rem.length;
+      pkt.set(vh, o); o += vh.length;
+      pkt.set(cid, o);
+      sendPacket(pkt);
+    }
+
+    function sendSubscribe(topic) {
+      const topicBuf = encodeMqttStr(topic);
+      const bodyLen = 2 + topicBuf.length + 1;
+      const rem = encodeVarLen(bodyLen);
+      const pkt = new Uint8Array(1 + rem.length + bodyLen);
+      const id = subId++;
+      let o = 0;
+      pkt[o++] = 0x82;
+      pkt.set(rem, o); o += rem.length;
+      pkt[o++] = (id >>> 8) & 0xff;
+      pkt[o++] = id & 0xff;
+      pkt.set(topicBuf, o); o += topicBuf.length;
+      pkt[o] = 0x00;
+      sendPacket(pkt);
+    }
+
+    function sendPublishNow(topic, payloadStr, retain) {
+      const topicBuf = encodeMqttStr(topic);
+      const payloadBuf = new TextEncoder().encode(payloadStr);
+      const rem = encodeVarLen(topicBuf.length + payloadBuf.length);
+      const pkt = new Uint8Array(1 + rem.length + topicBuf.length + payloadBuf.length);
+      let o = 0;
+      pkt[o++] = retain ? 0x31 : 0x30; // QoS 0, optional RETAIN=1
+      pkt.set(rem, o); o += rem.length;
+      pkt.set(topicBuf, o); o += topicBuf.length;
+      pkt.set(payloadBuf, o);
+      sendPacket(pkt);
+    }
+
+    function handleBytes(buf) {
+      const b = new Uint8Array(buf);
+      let idx = 0;
+      while (idx < b.length) {
+        const type = b[idx] >>> 4;
+        let mult = 1;
+        let remLen = 0;
+        let pos = idx + 1;
+        while (pos < b.length) {
+          const byte = b[pos++];
+          remLen += (byte & 0x7f) * mult;
+          if ((byte & 0x80) === 0) break;
+          mult *= 128;
+        }
+        const pktEnd = pos + remLen;
+        if (pktEnd > b.length) break;
+
+        if (type === 2) {
+          // CONNACK
+          ready = true;
+          notifyConn(true);
+          for (const t of subscribedTopics) sendSubscribe(t);
+          while (outQueue.length > 0) {
+            const item = outQueue.shift();
+            sendPublishNow(item.topic, item.payloadStr, item.retain);
+          }
+        } else if (type === 3) {
+          // PUBLISH
+          const tLen = (b[pos] << 8) | b[pos + 1];
+          const topic = new TextDecoder().decode(b.subarray(pos + 2, pos + 2 + tLen));
+          const qos = (b[idx] >>> 1) & 0x03;
+          const payloadStart = pos + 2 + tLen + (qos > 0 ? 2 : 0);
+          if (payloadStart <= pktEnd) {
+            const txt = new TextDecoder().decode(b.subarray(payloadStart, pktEnd));
+            const handlers = topicHandlers.get(topic);
+            if (handlers) {
+              for (const fn of handlers) {
+                try { fn(txt); } catch {}
+              }
+            }
+          }
+        }
+        idx = pktEnd;
+      }
+    }
+
+    function connect() {
+      ready = false;
+      try {
+        ws = new WebSocket(MQTT_URL, 'mqtt');
+        ws.binaryType = 'arraybuffer';
+      } catch {
+        reconnectTimer = setTimeout(connect, 2500);
+        return;
+      }
+      ws.onopen = () => sendConnect();
+      ws.onmessage = (e) => {
+        if (e.data instanceof ArrayBuffer) handleBytes(e.data);
+      };
+      ws.onclose = () => {
+        ready = false;
+        notifyConn(false);
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(connect, 2000);
+      };
+      ws.onerror = () => {
+        try { ws.close(); } catch {}
+      };
+    }
+
+    function ensureStarted() {
+      if (started) return;
+      started = true;
+      connect();
+      pingTimer = setInterval(() => {
+        if (ws && ready && ws.readyState === WebSocket.OPEN) {
+          sendPacket(new Uint8Array([0xc0, 0x00]));
+        }
+      }, 25_000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && (!ws || ws.readyState !== WebSocket.OPEN)) {
+          clearTimeout(reconnectTimer);
+          connect();
+        }
+      });
+    }
+
+    return {
+      subscribe(topic, handler) {
+        ensureStarted();
+        if (!topicHandlers.has(topic)) topicHandlers.set(topic, new Set());
+        topicHandlers.get(topic).add(handler);
+        if (!subscribedTopics.has(topic)) {
+          subscribedTopics.add(topic);
+          if (ready) sendSubscribe(topic);
+        }
+      },
+      publish(topic, obj, retain = false) {
+        ensureStarted();
+        const payloadStr = JSON.stringify(obj);
+        if (ready && ws && ws.readyState === WebSocket.OPEN) {
+          sendPublishNow(topic, payloadStr, retain);
+        } else if (topic !== TOPIC_METER) {
+          // Queue durable state/event messages until connected (drop only ephemeral meters)
+          outQueue.push({ topic, payloadStr, retain });
+          if (outQueue.length > 30) outQueue.shift();
+        }
+      },
+      onConnection(fn) {
+        ensureStarted();
+        connHandlers.add(fn);
+        fn(ready);
+        return () => connHandlers.delete(fn);
+      },
+    };
+  })();
+
+  // --- Static Relay State Engine (over MQTT-over-WSS, zero audio ever transmitted) ---
   const relayState = {
     roundId: 1,
     families: {
@@ -177,18 +386,18 @@
       treehouse: { lit: false, litAt: null, source: null, progress: 0, cheerCount: 0 },
     },
     config: { thresholdDb: -32, sustainSeconds: 3.5 },
-    updatedAt: Date.now(),
+    updatedAt: 0,
   };
   const relayPresence = new Map(); // clientId -> { familyId, ts }
   const seenEventIds = new Set();
   const relayListeners = new Set();
-  let lastSentPresenceKey = '';
+  let relaySubscribed = false;
 
   function getRelayPublicState() {
     const now = Date.now();
     const eldersOnline = { earth: 0, ocean: 0, sky: 0, treehouse: 0 };
     for (const [cid, info] of relayPresence.entries()) {
-      if (now - info.ts > 2 * 60 * 60 * 1000) {
+      if (now - info.ts > 45_000) {
         relayPresence.delete(cid);
       } else if (eldersOnline[info.familyId] !== undefined) {
         eldersOnline[info.familyId] += 1;
@@ -212,21 +421,65 @@
     };
   }
 
+  function getRetainedSnapshotPayload() {
+    const fams = {};
+    for (const id of FAMILY_IDS) {
+      const f = relayState.families[id];
+      fams[id] = { lit: f.lit, litAt: f.litAt, source: f.source, progress: f.lit ? 100 : f.progress };
+    }
+    return {
+      roundId: relayState.roundId,
+      families: fams,
+      config: { ...relayState.config },
+      updatedAt: relayState.updatedAt,
+    };
+  }
+
   function notifyRelayListeners() {
     const snap = getRelayPublicState();
     for (const fn of relayListeners) {
-      try {
-        fn(snap);
-      } catch {}
+      try { fn(snap); } catch {}
     }
   }
 
-  function applyRelayEvent(evt, isLive = true) {
-    if (!evt || typeof evt !== 'object') return;
-    if (evt.id && seenEventIds.has(evt.id)) return;
+  function mergeRetainedSnapshot(snap) {
+    if (!snap || typeof snap !== 'object' || !snap.families) return;
+    const incomingRound = Number(snap.roundId) || 1;
+    const incomingUpdated = Number(snap.updatedAt) || 0;
+    if (
+      incomingRound > relayState.roundId ||
+      (incomingRound === relayState.roundId && incomingUpdated > relayState.updatedAt)
+    ) {
+      relayState.roundId = incomingRound;
+      for (const id of FAMILY_IDS) {
+        const inc = snap.families[id];
+        if (!inc) continue;
+        const prevCheer = relayState.families[id].cheerCount || 0;
+        relayState.families[id] = {
+          lit: Boolean(inc.lit),
+          litAt: inc.litAt || null,
+          source: inc.source || null,
+          progress: inc.lit ? 100 : Math.max(0, Math.min(95, Number(inc.progress) || 0)),
+          cheerCount: inc.lit ? prevCheer : 0,
+        };
+      }
+      if (snap.config) {
+        if (typeof snap.config.thresholdDb === 'number') relayState.config.thresholdDb = snap.config.thresholdDb;
+        if (typeof snap.config.sustainSeconds === 'number') relayState.config.sustainSeconds = snap.config.sustainSeconds;
+      }
+      relayState.updatedAt = incomingUpdated;
+      notifyRelayListeners();
+    }
+  }
+
+  function applyRelayEvent(evt) {
+    if (!evt || typeof evt !== 'object') return false;
+    if (evt.id && seenEventIds.has(evt.id)) return false;
     if (evt.id) seenEventIds.add(evt.id);
 
     const ts = Number(evt.ts) || Date.now();
+    let durableChanged = false;
+
     switch (evt.type) {
       case 'light': {
         const fam = relayState.families[evt.familyId];
@@ -235,7 +488,8 @@
           fam.litAt = ts;
           fam.source = evt.source === 'host' ? 'host' : 'elder';
           fam.progress = 100;
-          relayState.updatedAt = ts;
+          relayState.updatedAt = Math.max(relayState.updatedAt + 1, ts);
+          durableChanged = true;
         }
         break;
       }
@@ -247,7 +501,8 @@
           fam.source = null;
           fam.progress = 0;
           fam.cheerCount = 0;
-          relayState.updatedAt = ts;
+          relayState.updatedAt = Math.max(relayState.updatedAt + 1, ts);
+          durableChanged = true;
         }
         break;
       }
@@ -257,7 +512,8 @@
             relayState.families[id] = { lit: true, litAt: ts, source: 'host', progress: 100, cheerCount: 0 };
           }
         }
-        relayState.updatedAt = ts;
+        relayState.updatedAt = Math.max(relayState.updatedAt + 1, ts);
+        durableChanged = true;
         break;
       }
       case 'reset': {
@@ -265,7 +521,8 @@
         for (const id of FAMILY_IDS) {
           relayState.families[id] = { lit: false, litAt: null, source: null, progress: 0, cheerCount: 0 };
         }
-        relayState.updatedAt = ts;
+        relayState.updatedAt = Math.max(relayState.updatedAt + 1, ts);
+        durableChanged = true;
         break;
       }
       case 'progress': {
@@ -274,18 +531,16 @@
           const pct = Math.max(0, Math.min(95, Math.round(Number(evt.progress) || 0)));
           if (pct > fam.progress) {
             fam.progress = pct;
-            relayState.updatedAt = ts;
+            relayState.updatedAt = Math.max(relayState.updatedAt + 1, ts);
+            durableChanged = true;
           }
         }
         break;
       }
       case 'cheer': {
-        // Only animate live cheers (ignore old cheers replayed from 12h history)
-        if (!isLive) break;
         const fam = relayState.families[evt.familyId];
         if (fam && fam.lit) {
           fam.cheerCount = (fam.cheerCount || 0) + 1;
-          relayState.updatedAt = ts;
         }
         break;
       }
@@ -296,33 +551,57 @@
         if (typeof evt.sustainSeconds === 'number' && Number.isFinite(evt.sustainSeconds)) {
           relayState.config.sustainSeconds = Math.max(1, Math.min(10, Math.round(evt.sustainSeconds * 2) / 2));
         }
-        relayState.updatedAt = ts;
+        relayState.updatedAt = Math.max(relayState.updatedAt + 1, ts);
+        durableChanged = true;
         break;
       }
       case 'join': {
         if (evt.clientId && FAMILY_MAP[evt.familyId]) {
-          relayPresence.set(evt.clientId, { familyId: evt.familyId, ts });
+          relayPresence.set(evt.clientId, { familyId: evt.familyId, ts: Date.now() });
         }
         break;
       }
       default:
         break;
     }
+    return durableChanged;
+  }
+
+  function ensureRelaySubscriptions() {
+    if (relaySubscribed) return;
+    relaySubscribed = true;
+
+    mqttBus.subscribe(TOPIC_STATE, (txt) => {
+      try {
+        mergeRetainedSnapshot(JSON.parse(txt));
+      } catch {}
+    });
+
+    mqttBus.subscribe(TOPIC_EVENTS, (txt) => {
+      try {
+        applyRelayEvent(JSON.parse(txt));
+        notifyRelayListeners();
+      } catch {}
+    });
+
+    setInterval(() => {
+      if (relayPresence.size > 0) notifyRelayListeners();
+    }, 15_000);
   }
 
   async function publishRelayEvent(evt) {
+    ensureRelaySubscriptions();
     const payload = {
       ...evt,
       id: 'ev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8),
       ts: Date.now(),
     };
-    applyRelayEvent(payload);
+    const durableChanged = applyRelayEvent(payload);
     notifyRelayListeners();
-    await fetch(RELAY_BASE, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-      body: JSON.stringify(payload),
-    });
+    mqttBus.publish(TOPIC_EVENTS, payload, false);
+    if (durableChanged) {
+      mqttBus.publish(TOPIC_STATE, getRetainedSnapshotPayload(), true);
+    }
     return getRelayPublicState();
   }
 
@@ -337,14 +616,10 @@
       return res.json();
     }
 
-    // Translate API routes into lightweight relay events
     const famMatch = url.match(/^\/api\/family\/([a-z]+)\/(light|unlight|progress|cheer)$/);
     if (famMatch) {
       if (famMatch[2] === 'cheer') {
-        return publishRelayEvent({
-          type: 'cheer',
-          familyId: famMatch[1],
-        });
+        return publishRelayEvent({ type: 'cheer', familyId: famMatch[1] });
       }
       if (famMatch[2] === 'progress') {
         return publishRelayEvent({
@@ -360,12 +635,8 @@
         source: body.source === 'host' ? 'host' : 'elder',
       });
     }
-    if (url === '/api/light-all') {
-      return publishRelayEvent({ type: 'light-all' });
-    }
-    if (url === '/api/reset') {
-      return publishRelayEvent({ type: 'reset' });
-    }
+    if (url === '/api/light-all') return publishRelayEvent({ type: 'light-all' });
+    if (url === '/api/reset') return publishRelayEvent({ type: 'reset' });
     if (url === '/api/config') {
       return publishRelayEvent({
         type: 'config',
@@ -374,10 +645,7 @@
       });
     }
     if (url === '/api/presence') {
-      // Only publish when family choice changes (respects free relay rate limits)
-      const key = `${body.clientId || ''}:${body.familyId || ''}`;
-      if (body.clientId && body.familyId && key !== lastSentPresenceKey) {
-        lastSentPresenceKey = key;
+      if (body.clientId && body.familyId) {
         await publishRelayEvent({ type: 'join', clientId: body.clientId, familyId: body.familyId });
       }
       return { ok: true, eldersOnline: getRelayPublicState().eldersOnline };
@@ -386,6 +654,23 @@
   }
 
   function createStateClient(onState, onConnectionChange) {
+    if (IS_STATIC_RELAY) {
+      relayListeners.add(onState);
+      ensureRelaySubscriptions();
+      onState(getRelayPublicState());
+      const unsubConn = onConnectionChange ? mqttBus.onConnection(onConnectionChange) : () => {};
+      return {
+        refresh() {
+          onState(getRelayPublicState());
+        },
+        close() {
+          relayListeners.delete(onState);
+          unsubConn();
+        },
+      };
+    }
+
+    // --- Default Node/Bun Backend SSE Mode ---
     let es = null;
     let connected = false;
     let fallbackTimer = null;
@@ -397,100 +682,21 @@
       }
     };
 
-    if (IS_STATIC_RELAY) {
-      relayListeners.add(onState);
-      onState(getRelayPublicState());
-
-      function handleNtfyFrame(rawData, isLive) {
-        try {
-          const outer = JSON.parse(rawData);
-          if (outer.event !== 'message' || !outer.message) return;
-          const evt = JSON.parse(outer.message);
-          applyRelayEvent(evt, isLive);
-          notifyRelayListeners();
-        } catch {}
-      }
-
-      async function pollHistory() {
-        try {
-          const res = await fetch(`${RELAY_BASE}/json?poll=1&since=12h`, { cache: 'no-store' });
-          if (!res.ok) return;
-          const text = await res.text();
-          for (const line of text.split('\n')) {
-            if (line.trim()) handleNtfyFrame(line, false);
-          }
-          setConnected(true);
-        } catch {}
-      }
-
-      function connectRelay() {
-        if (es) {
-          try {
-            es.close();
-          } catch {}
-        }
-        es = new EventSource(`${RELAY_BASE}/sse?since=12h`);
-        let sseOpenedAt = Date.now();
-        es.addEventListener('open', () => {
-          sseOpenedAt = Date.now();
-          setConnected(true);
-        });
-        es.addEventListener('message', (e) => {
-          setConnected(true);
-          // Treat initial burst within first 1.2s of SSE open as history replay, live thereafter
-          const isLive = Date.now() - sseOpenedAt > 1200;
-          handleNtfyFrame(e.data, isLive);
-        });
-        es.addEventListener('error', () => setConnected(false));
-      }
-
-      pollHistory();
-      connectRelay();
-
-      fallbackTimer = setInterval(() => {
-        if (!connected) pollHistory();
-      }, 4000);
-
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') {
-          pollHistory();
-          if (!connected) connectRelay();
-        }
-      });
-
-      return {
-        refresh: pollHistory,
-        close() {
-          relayListeners.delete(onState);
-          clearInterval(fallbackTimer);
-          if (es) es.close();
-        },
-      };
-    }
-
-    // --- Default Node/Bun Backend SSE Mode ---
     async function fetchSnapshot() {
       try {
         const res = await fetch('/api/state', { cache: 'no-store' });
         if (!res.ok) return;
-        const data = await res.json();
-        onState(data);
+        onState(await res.json());
       } catch {}
     }
 
     function connect() {
-      if (es) {
-        try {
-          es.close();
-        } catch {}
-      }
+      if (es) { try { es.close(); } catch {} }
       es = new EventSource('/api/events');
       es.addEventListener('open', () => setConnected(true));
       es.addEventListener('state', (evt) => {
         setConnected(true);
-        try {
-          onState(JSON.parse(evt.data));
-        } catch {}
+        try { onState(JSON.parse(evt.data)); } catch {}
       });
       es.addEventListener('error', () => setConnected(false));
     }
@@ -518,38 +724,10 @@
     };
   }
 
-  // --- Ephemeral Real-Time Live Mic Meter Channel (0..100 loudness only, zero audio) ---
-  function encodeVarLen(len) {
-    const out = [];
-    let x = len;
-    do {
-      let d = x & 0x7f;
-      x >>>= 7;
-      if (x > 0) d |= 0x80;
-      out.push(d);
-    } while (x > 0);
-    return out;
-  }
-
-  function encodeMqttStr(str) {
-    const b = new TextEncoder().encode(str);
-    const out = new Uint8Array(2 + b.length);
-    out[0] = (b.length >>> 8) & 0xff;
-    out[1] = b.length & 0xff;
-    out.set(b, 2);
-    return out;
-  }
-
+  // --- Ephemeral Real-Time Live Mic Meter Channel (reuses shared MQTT bus on GitHub Pages) ---
   function createLiveMeterChannel(onLevels) {
-    const MQTT_URL = 'wss://broker.emqx.io:8084/mqtt';
-    const TOPIC = `heping-ws2026/${RELAY_ROOM}/meter`;
-    const activeMeters = new Map(); // `${familyId}:${clientId}` -> { familyId, pct, thresholdPct, above, micOn, ts }
+    const activeMeters = new Map();
     const METER_TTL_MS = 2600;
-    let ws = null;
-    let ready = false;
-    let closed = false;
-    let pingTimer = null;
-    let reconnectTimer = null;
     let expireTimer = null;
     let localEs = null;
 
@@ -600,127 +778,14 @@
       emitLevels();
     }
 
-    function sendConnect() {
-      const cid = encodeMqttStr('hp_' + Math.random().toString(36).slice(2, 10));
-      const vh = [0x00, 0x04, 0x4d, 0x51, 0x54, 0x54, 0x04, 0x02, 0x00, 0x3c]; // MQTT 3.1.1, clean, 60s keepalive
-      const rem = encodeVarLen(vh.length + cid.length);
-      const pkt = new Uint8Array(1 + rem.length + vh.length + cid.length);
-      let o = 0;
-      pkt[o++] = 0x10;
-      pkt.set(rem, o); o += rem.length;
-      pkt.set(vh, o); o += vh.length;
-      pkt.set(cid, o);
-      ws.send(pkt);
-    }
-
-    function sendSubscribe() {
-      const topicBuf = encodeMqttStr(TOPIC);
-      const bodyLen = 2 + topicBuf.length + 1;
-      const rem = encodeVarLen(bodyLen);
-      const pkt = new Uint8Array(1 + rem.length + bodyLen);
-      let o = 0;
-      pkt[o++] = 0x82;
-      pkt.set(rem, o); o += rem.length;
-      pkt[o++] = 0x00;
-      pkt[o++] = 0x01;
-      pkt.set(topicBuf, o); o += topicBuf.length;
-      pkt[o] = 0x00; // QoS 0
-      ws.send(pkt);
-    }
-
-    function sendPublish(obj) {
-      if (!ws || !ready || ws.readyState !== WebSocket.OPEN) return;
-      const topicBuf = encodeMqttStr(TOPIC);
-      const payloadBuf = new TextEncoder().encode(JSON.stringify(obj));
-      const rem = encodeVarLen(topicBuf.length + payloadBuf.length);
-      const pkt = new Uint8Array(1 + rem.length + topicBuf.length + payloadBuf.length);
-      let o = 0;
-      pkt[o++] = 0x30; // PUBLISH QoS 0
-      pkt.set(rem, o); o += rem.length;
-      pkt.set(topicBuf, o); o += topicBuf.length;
-      pkt.set(payloadBuf, o);
-      try {
-        ws.send(pkt);
-      } catch {}
-    }
-
-    function handleIncomingBytes(buf) {
-      const b = new Uint8Array(buf);
-      let idx = 0;
-      while (idx < b.length) {
-        const type = b[idx] >>> 4;
-        let mult = 1;
-        let remLen = 0;
-        let pos = idx + 1;
-        while (pos < b.length) {
-          const byte = b[pos++];
-          remLen += (byte & 0x7f) * mult;
-          if ((byte & 0x80) === 0) break;
-          mult *= 128;
-        }
-        const pktEnd = pos + remLen;
-        if (pktEnd > b.length) break;
-
-        if (type === 2) {
-          // CONNACK
-          ready = true;
-          if (onLevels) sendSubscribe();
-        } else if (type === 3) {
-          // PUBLISH
-          const tLen = (b[pos] << 8) | b[pos + 1];
-          const qos = (b[idx] >>> 1) & 0x03;
-          const payloadStart = pos + 2 + tLen + (qos > 0 ? 2 : 0);
-          if (payloadStart <= pktEnd) {
-            try {
-              const txt = new TextDecoder().decode(b.subarray(payloadStart, pktEnd));
-              ingestSample(JSON.parse(txt));
-            } catch {}
-          }
-        }
-        idx = pktEnd;
-      }
-    }
-
-    function connectMqtt() {
-      if (closed) return;
-      ready = false;
-      try {
-        ws = new WebSocket(MQTT_URL, 'mqtt');
-        ws.binaryType = 'arraybuffer';
-      } catch {
-        reconnectTimer = setTimeout(connectMqtt, 3000);
-        return;
-      }
-      ws.onopen = () => sendConnect();
-      ws.onmessage = (e) => {
-        if (e.data instanceof ArrayBuffer) handleIncomingBytes(e.data);
-      };
-      ws.onclose = () => {
-        ready = false;
-        if (!closed) reconnectTimer = setTimeout(connectMqtt, 2500);
-      };
-      ws.onerror = () => {
-        try {
-          ws.close();
-        } catch {}
-      };
-    }
-
-    if (IS_STATIC_RELAY) {
-      connectMqtt();
-      pingTimer = setInterval(() => {
-        if (ws && ready && ws.readyState === WebSocket.OPEN) {
-          try {
-            ws.send(new Uint8Array([0xc0, 0x00])); // PINGREQ
-          } catch {}
-        }
-      }, 30_000);
-    } else if (onLevels) {
+    if (IS_STATIC_RELAY && onLevels) {
+      mqttBus.subscribe(TOPIC_METER, (txt) => {
+        try { ingestSample(JSON.parse(txt)); } catch {}
+      });
+    } else if (!IS_STATIC_RELAY && onLevels) {
       localEs = new EventSource('/api/events');
       localEs.addEventListener('level', (e) => {
-        try {
-          ingestSample(JSON.parse(e.data));
-        } catch {}
+        try { ingestSample(JSON.parse(e.data)); } catch {}
       });
     }
 
@@ -733,7 +798,7 @@
     return {
       publishLevel(sample) {
         if (IS_STATIC_RELAY) {
-          sendPublish(sample);
+          mqttBus.publish(TOPIC_METER, sample, false);
         } else {
           fetch(`/api/family/${sample.familyId}/level`, {
             method: 'POST',
@@ -743,11 +808,7 @@
         }
       },
       close() {
-        closed = true;
-        clearInterval(pingTimer);
-        clearTimeout(reconnectTimer);
         clearInterval(expireTimer);
-        if (ws) try { ws.close(); } catch {}
         if (localEs) try { localEs.close(); } catch {}
       },
     };
